@@ -145,7 +145,7 @@ export default function AdminPage() {
         <h1 className="font-heading text-2xl font-medium tracking-tight">Admin</h1>
       </div>
 
-      <div className="mb-8 flex gap-1 rounded-lg bg-surface-container-low p-1">
+      <div className="mb-8 flex gap-1 rounded-lg bg-surface-container ring-1 ring-panel-edge p-1">
         {(
           [
             { key: "overview", label: "Overview", icon: LayoutDashboard },
@@ -190,7 +190,7 @@ export default function AdminPage() {
               ].map(({ label, value, icon: Icon }) => (
                 <div
                   key={label}
-                  className="rounded-lg bg-surface-container-low p-5"
+                  className="rounded-lg bg-surface-container ring-1 ring-panel-edge p-5"
                 >
                   <div className="mb-2 flex items-center gap-2 text-muted-foreground">
                     <Icon className="size-4" />
@@ -202,7 +202,7 @@ export default function AdminPage() {
             </div>
           ) : null}
           {stats.data && stats.data.expiredSpaces > 0 && (
-            <div className="flex items-center justify-between rounded-lg bg-surface-container-low p-5">
+            <div className="flex items-center justify-between rounded-lg bg-surface-container ring-1 ring-panel-edge p-5">
               <div>
                 <p className="text-sm font-medium">
                   {stats.data.expiredSpaces} expired space{stats.data.expiredSpaces !== 1 ? "s" : ""}
@@ -290,7 +290,7 @@ export default function AdminPage() {
               <div
                 className={`space-y-1 transition-opacity ${spaces.isFetching ? "pointer-events-none opacity-60" : ""}`}
               >
-                {spaces.data?.spaces.map((space, index) => {
+                {spaces.data?.spaces.map((space) => {
                   const expired =
                     space.duration !== 0 &&
                     new Date(space.expires_at) < new Date();
@@ -298,11 +298,7 @@ export default function AdminPage() {
                   return (
                     <div
                       key={space.id}
-                      className={`flex items-center gap-3 rounded-lg p-4 transition-colors hover:bg-surface-container ${
-                        index % 2 === 0
-                          ? "bg-surface-container-low"
-                          : "bg-surface-dim"
-                      }`}
+                      className="flex items-center gap-3 rounded-lg bg-surface-container p-4 ring-1 ring-panel-edge transition-colors hover:bg-surface-container-high"
                     >
                       <input
                         type="checkbox"
@@ -427,14 +423,10 @@ export default function AdminPage() {
             <div
               className={`space-y-1 transition-opacity ${users.isFetching ? "opacity-60" : ""}`}
             >
-              {users.data?.map((u, index) => (
+              {users.data?.map((u) => (
                 <div
                   key={u.id}
-                  className={`flex items-center justify-between rounded-lg p-4 ${
-                    index % 2 === 0
-                      ? "bg-surface-container-low"
-                      : "bg-surface-dim"
-                  }`}
+                  className="flex items-center justify-between rounded-lg bg-surface-container p-4 ring-1 ring-panel-edge"
                 >
                   <div>
                     <div className="flex items-center gap-2">

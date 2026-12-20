@@ -37,7 +37,7 @@ export async function GET(
   const admin = createAdminClient();
   const { data: space, error } = await admin
     .from("spaces")
-    .select("*")
+    .select("*, files(count)")
     .eq("name", name.toLowerCase())
     .single();
 
@@ -80,8 +80,18 @@ export async function GET(
     return NextResponse.json({ error: "Couldn't read this space" }, { status: 500 });
   }
 
-  const { password_hash: _, claim_token_hash: __, ...safeSpace } = space;
-  return NextResponse.json({ ...safeSpace, content, is_admin: userIsAdmin });
+  const {
+    password_hash: _,
+    claim_token_hash: __,
+    files: fileCounts,
+    ...safeSpace
+  } = space;
+  return NextResponse.json({
+    ...safeSpace,
+    content,
+    file_count: fileCounts[0]?.count ?? 0,
+    is_admin: userIsAdmin,
+  });
 }
 
 export async function PATCH(

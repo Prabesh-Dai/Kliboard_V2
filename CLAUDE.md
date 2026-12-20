@@ -27,6 +27,7 @@ Temporary text clipboard web app. Users create named "spaces," paste text, share
 app/                  # Next.js App Router pages and API routes
   api/                # Route Handlers (spaces CRUD, files, cron cleanup)
   space/[name]/       # Dynamic space view/edit page
+  share/              # Android share target (POST route) + saved/failed screens
   login/              # Auth pages
   register/
   dashboard/          # Authenticated user's space list
@@ -77,7 +78,8 @@ Treat this file as living documentation. When the user shares a notable rule, co
 - **Icon shadows use `filter: blur()` layers, not stacked glyph copies.** Satori clips blurred layers to the tile; `textShadow` leaks outside it, and stacking hundreds of copies cost ~100s of build time
 - **On large `next/og` canvases, pre-render filtered elements on their own small canvas** and embed them as a PNG `<img>`. Satori/resvg applies `blur()`/`boxShadow` across the full canvas, not the element: the iPad splash tile took ~4s per image and broke Vercel's 60s static-generation timeout (see `app/splash/[file]/route.tsx`)
 - **Lucide in `next/og`:** lucide-react components call hooks Satori can't run. Import `__iconNode` from `lucide-react/dist/esm/icons/<name>.js` and render it with `LucideIcon` from `lib/brand/lucide-icon.tsx`
-- **Bump `VERSION` in `public/sw.js`** when precached assets (icons, offline page) change, or installed PWAs keep the old ones
+- **Bump `VERSION` in `public/sw.js`** when precached assets (icons, offline page, manifest) change, or installed PWAs keep the old ones
+- **Stale `globals.css` in dev.** If new theme tokens don't apply (e.g. `ring-panel-edge` renders white), the running Turbopack dev server is serving an old stylesheet: make a real edit to `app/globals.css` or restart it
 - **Copy reads human, not AI.** No em dashes anywhere user-facing (UI, toasts, metadata/OG). Short plain sentences, sentence case, no marketing triplets ("no signup, no tracking"), no "instantly"/"seamlessly"
 - **Dialogs: one obvious next step.** Minimal text, single primary action, close via X/Esc. Inputs inside dialogs need `bg-surface-container-low` (dialog surface is `-high`, same as the default input). Password fields use `PasswordInput` (show/hide toggle, no confirm field)
 - **Never show `res.statusText` to users.** It's empty over HTTP/2 (Vercel), which made failures silent. Build fetch errors with `toSpaceError(res, fallback)` from `hooks/use-space.ts`
@@ -85,7 +87,16 @@ Treat this file as living documentation. When the user shares a notable rule, co
 - **Icons:** Use Lucide React, not hand-rolled SVGs
 - **Loading states:** Use shadcn/ui Skeleton components, not "Loading..." text
 - **Async feedback is mandatory.** Every user-triggered async action (save, upload, delete, fetch-to-update) must show progress: a determinate progress bar when measurable (uploads, batch ops), an inline spinner or disabled button state otherwise. No silent in-flight operations
-- **Manual sync over polling.** Users click a sync button to refresh space content; no automatic refetchInterval
+- **Size follows importance.** Save/Update is the primary action on the space page; secondary actions (Copy, Paste) stay visibly smaller and tonal, never taller than the primary
+- **Space header alignment.** Below `sm` the access label gets its own row and the time box is a single line the same height as the space name (no caption, smaller clock icon). From `sm` up the time box keeps its two-line height and is bottom-aligned with the space name
+- **No dot/pip decorators in front of labels** (status labels, banners, badges)
+- **No tinted pill badges** (e.g. a faded "Last used" chip). Use a plain uppercase section label above the element, like "recently visited"
+- **Cards navigate on tap anywhere.** No separate arrow/open button inside a clickable card; use a stretched `absolute inset-0` link and put inner buttons in a `relative` wrapper
+- **One card look on every page.** Panels and cards are `bg-surface-container ring-1 ring-panel-edge` (hover `bg-surface-container-high`); don't restyle per page. Only exception: the desktop drag-and-drop upload area keeps `bg-surface-container-low` with its dashed border
+- **Copy/Paste placement.** Below `md` they live in the pinned bottom pill (`ClipboardBar`); from `md` up they are text buttons in the note header, never a floating pill. The pill uses a brighter surface with a faint sage ring and grey icons (coloured icons were too much), has no scrim, and hides itself while it would sit over the Save/Update button. Paste replaces the note and saves with an Undo toast; on an unsaved new space it only fills the note. Paste and Undo show the same `animate-wash` highlight as a refresh, and Paste only appears where the viewer can edit. Copy copies the note text; only when a space has no text does it copy the first image instead (`copyImageToClipboard`, always as PNG). Each image file also has "Copy image" in its menu. Never put text and an image on the clipboard together: the receiving app picks one unpredictably
+- **No polling.** Space content refetches when the tab/app becomes visible again (at most every 10s, see `useSpace`) and via the manual Sync button; no `refetchInterval`. Never overwrite unsaved edits: show "Newer clip available" with Load / Keep mine
+- **Last-used card is phone only.** It shows on home below `md` and is hidden from `md` up (it looked wrong on desktop). The space is remembered per device in localStorage (`stores/last-space-store.ts`); a pre-paint script in `app/layout.tsx` sets `has-last-space` on `<html>` so the card's slot is reserved before hydration
+- **Android share target.** `app/share/route.ts` (POST) creates a public 1-hour space through `createSpaceRecord` (`lib/spaces/create-space.ts`, shared with `/api/spaces`) and redirects to `/share/saved/[name]`; names come from `lib/share-name.ts`
 - **Lazy deletion** as primary expiration strategy, Vercel Cron as backup
 - **File uploads** go directly from client to Supabase Storage (bypasses Vercel 4.5MB limit)
 - **Auth is optional.** All space CRUD works without login
@@ -105,7 +116,7 @@ Treat this file as living documentation. When the user shares a notable rule, co
   - Always wrap dynamic lists in `<AnimatePresence>` so removals animate
   - `layout` prop only for genuine position morphs (e.g. file pending↔stored, list reorder). Avoid blanket use — perf cost
   - Always honor `useReducedMotion()` (disable `layout`, skip non-essential motion)
-  - Don't animate: theme toggle, polling-driven content updates (every 5s), Radix/Base UI components (already animated), skeletons
+  - Don't animate: theme toggle, Radix/Base UI components (already animated), skeletons. Content that changes on refresh gets only the `animate-wash` highlight on the lines that changed (`ChangeWash`)
 
 ## What NOT to Use
 

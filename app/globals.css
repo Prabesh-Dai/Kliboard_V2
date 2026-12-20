@@ -16,6 +16,7 @@
   --radius-sm: 0.125rem;
 
   --animate-blink: blink 1.2s step-end infinite;
+  --animate-wash: wash 1.8s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @theme inline {
@@ -62,6 +63,7 @@
   --color-surface-container-lowest: var(--surface-container-lowest);
   --color-surface-bright: var(--surface-bright);
   --color-ghost-border: var(--ghost-border);
+  --color-panel-edge: var(--panel-edge);
   --color-tertiary: var(--tertiary);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
@@ -107,6 +109,7 @@
   --surface-container-lowest: #fafaf9;
   --surface-bright: #ffffff;
   --ghost-border: rgba(100, 100, 100, 0.15);
+  --panel-edge: rgba(0, 0, 0, 0.07);
   --tertiary: #1a3a40;
   --sidebar: #f2f2f0;
   --sidebar-foreground: #1c1c1c;
@@ -153,6 +156,7 @@
   --surface-container-lowest: #000000;
   --surface-bright: #252929;
   --ghost-border: rgba(68, 73, 73, 0.15);
+  --panel-edge: rgba(150, 160, 160, 0.16);
   --tertiary: #ecfcff;
   --sidebar: #111414;
   --sidebar-foreground: #e3e6e6;
@@ -181,8 +185,13 @@
 .animate-enter-2 { animation-delay: 0.07s; }
 .animate-enter-3 { animation-delay: 0.12s; }
 
+@keyframes wash {
+  0%, 25% { background-color: color-mix(in oklab, var(--primary) 24%, transparent); }
+  100% { background-color: transparent; }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .animate-enter { animation: none; }
+  .animate-enter, .animate-wash { animation: none; }
 }
 
 

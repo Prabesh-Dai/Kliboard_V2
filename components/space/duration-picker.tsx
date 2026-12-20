@@ -57,7 +57,7 @@ export function DurationPicker({
         size="sm"
       >
         {iconOnly ? (
-          <AnimatedClock className="size-7" />
+          <AnimatedClock className="size-5 sm:size-7" />
         ) : (
           <span>{selectedLabel}</span>
         )}

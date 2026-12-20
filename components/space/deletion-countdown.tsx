@@ -49,13 +49,13 @@ export function DeletionCountdown({
 
   return (
     <div
-      className={`flex items-stretch gap-2 px-4 py-2 transition-colors ${interactive ? "cursor-pointer hover:bg-surface-container-high/50" : ""}`}
+      className={`flex items-stretch gap-2 px-3 py-1 transition-colors sm:px-4 sm:py-2 ${interactive ? "cursor-pointer hover:bg-surface-container-high/50" : ""}`}
       onClick={() => interactive && setPickerOpen((v) => !v)}
     >
       <div className="flex flex-col">
         {isUnlimited && isSaved ? (
           <>
-            <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
+            <p className="hidden text-[10px] uppercase tracking-[0.2em] text-muted-foreground sm:block">
               duration
             </p>
             <p className="font-heading text-lg font-medium text-primary">
@@ -64,12 +64,8 @@ export function DeletionCountdown({
           </>
         ) : (
           <>
-            <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground transition-opacity duration-300">
-              {showDuration ? (
-                <><span className="sm:hidden">duration</span><span className="hidden sm:inline">selected duration</span></>
-              ) : (
-                <><span className="sm:hidden">expires in</span><span className="hidden sm:inline">time until deletion</span></>
-              )}
+            <p className="hidden text-[10px] uppercase tracking-[0.2em] text-muted-foreground transition-opacity duration-300 sm:block">
+              {showDuration ? "selected duration" : "time until deletion"}
             </p>
             <div className="grid h-7 overflow-hidden">
               <p

@@ -229,8 +229,8 @@ export function AudioRecorder({ onRecorded, disabled, compact, fullWidth }: Audi
           transition={fadeTransition}
           className={
             compact
-              ? "flex size-8 shrink-0 cursor-not-allowed items-center justify-center rounded-md bg-surface-container-low text-muted-foreground/60 ring-1 ring-ghost-border opacity-50"
-              : `flex ${fullWidth ? "w-full justify-center" : "shrink-0"} cursor-not-allowed items-center gap-1.5 rounded-md bg-surface-container-low px-5 py-3 text-[10px] uppercase tracking-widest text-muted-foreground/60 ring-1 ring-ghost-border opacity-50`
+              ? "flex size-8 shrink-0 cursor-not-allowed items-center justify-center rounded-md bg-surface-container text-muted-foreground/60 ring-1 ring-panel-edge opacity-50"
+              : `flex ${fullWidth ? "w-full justify-center" : "shrink-0"} cursor-not-allowed items-center gap-1.5 rounded-md bg-surface-container px-5 py-3 text-[10px] uppercase tracking-widest text-muted-foreground/60 ring-1 ring-panel-edge opacity-50`
           }
         >
           <Mic className={compact ? "size-3.5" : "size-3"} />
@@ -308,8 +308,8 @@ export function AudioRecorder({ onRecorded, disabled, compact, fullWidth }: Audi
           transition={fadeTransition}
           className={
             compact
-              ? "flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md bg-surface-container-low text-muted-foreground ring-1 ring-ghost-border transition-colors hover:bg-surface-container-high hover:text-foreground hover:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-50"
-              : `flex ${fullWidth ? "w-full justify-center" : "shrink-0"} cursor-pointer items-center gap-1.5 rounded-md bg-surface-container-low px-5 py-3 text-[10px] uppercase tracking-widest text-muted-foreground ring-1 ring-ghost-border transition-colors hover:bg-surface-container-high hover:text-foreground hover:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-50`
+              ? "flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md bg-surface-container text-muted-foreground ring-1 ring-panel-edge transition-colors hover:bg-surface-container-high hover:text-foreground hover:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-50"
+              : `flex ${fullWidth ? "w-full justify-center" : "shrink-0"} cursor-pointer items-center gap-1.5 rounded-md bg-surface-container px-5 py-3 text-[10px] uppercase tracking-widest text-muted-foreground ring-1 ring-panel-edge transition-colors hover:bg-surface-container-high hover:text-foreground hover:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-50`
           }
         >
           <motion.span

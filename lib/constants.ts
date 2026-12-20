@@ -73,6 +73,8 @@ export const ALLOWED_MIME_TYPES = [
   "audio/x-wav",
 ];
 
+export const IMAGE_MIME_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"];
+
 export const AUDIO_MIME_TYPES = [
   "audio/webm",
   "audio/mp4",
@@ -86,6 +88,12 @@ export const AUDIO_MIME_TYPES = [
   "audio/wave",
   "audio/x-wav",
 ];
+
+export const LAST_SPACE_STORAGE_KEY = "kliboard-last-space";
+export const LAST_SPACE_HTML_CLASS = "has-last-space";
+
+export const SHARE_SPACE_DURATION_MINUTES = 60;
+export const SHARE_CLAIM_COOKIE = "kliboard-share-claim";
 
 export const MAX_RECORDING_SECONDS = 300;
 export const AUDIO_BITRATE_BPS = 64_000;
