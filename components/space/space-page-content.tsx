@@ -547,7 +547,21 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
     }
   }
 
+  function showPasteBlocked() {
+    if (user) {
+      toast.info("This space is locked by its owner");
+      return;
+    }
+    toast.info("Log in to paste into this space", {
+      action: { label: "Log in", onClick: () => router.push("/login") },
+    });
+  }
+
   async function handlePaste() {
+    if (!canModify) {
+      showPasteBlocked();
+      return;
+    }
     const result = await readClipboardText();
     if (!result.ok) {
       const message = CLIPBOARD_READ_MESSAGES[result.reason];
@@ -1174,21 +1188,22 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
                             )}
                             Copy
                           </button>
-                          {canModify && (
-                            <button
-                              type="button"
-                              onClick={handlePaste}
-                              disabled={isPasting}
-                              className={HEADER_ACTION_CLASS}
-                            >
-                              {isPasting ? (
-                                <Loader2 className="size-3 animate-spin" />
-                              ) : (
-                                <ClipboardPaste className="size-3" />
-                              )}
-                              Paste
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            onClick={handlePaste}
+                            disabled={isPasting}
+                            aria-disabled={!canModify}
+                            className={`${HEADER_ACTION_CLASS} ${canModify ? "" : "opacity-50"}`}
+                          >
+                            {isPasting ? (
+                              <Loader2 className="size-3 animate-spin" />
+                            ) : canModify ? (
+                              <ClipboardPaste className="size-3" />
+                            ) : (
+                              <Lock className="size-3" />
+                            )}
+                            Paste
+                          </button>
                         </div>
                       )}
                       {space && (
@@ -1519,7 +1534,7 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
         <ClipboardBar
           canCopy={canCopy}
           isCopying={isCopyingImage}
-          showPaste={canModify}
+          pasteLocked={!canModify}
           isPasting={isPasting}
           onCopy={handleCopy}
           onPaste={handlePaste}

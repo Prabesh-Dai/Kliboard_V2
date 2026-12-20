@@ -90,6 +90,7 @@ export async function GET(
     ...safeSpace,
     content,
     file_count: fileCounts[0]?.count ?? 0,
+    is_owner: Boolean(user && space.owner_id === user.id),
     is_admin: userIsAdmin,
   });
 }

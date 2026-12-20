@@ -46,6 +46,7 @@ lib/
   rate-limit.ts       # Upstash rate limiter setup
   constants.ts        # Duration options, reserved names, limits
   utils.ts            # Shared utilities
+extension/            # Browser extension (popup, background worker, offscreen clipboard page)
 supabase/
   migrations/         # SQL migration files
 middleware.ts         # Next.js middleware (auth session refresh)
@@ -93,9 +94,12 @@ Treat this file as living documentation. When the user shares a notable rule, co
 - **No tinted pill badges** (e.g. a faded "Last used" chip). Use a plain uppercase section label above the element, like "recently visited"
 - **Cards navigate on tap anywhere.** No separate arrow/open button inside a clickable card; use a stretched `absolute inset-0` link and put inner buttons in a `relative` wrapper
 - **One card look on every page.** Panels and cards are `bg-surface-container ring-1 ring-panel-edge` (hover `bg-surface-container-high`); don't restyle per page. Only exception: the desktop drag-and-drop upload area keeps `bg-surface-container-low` with its dashed border
-- **Copy/Paste placement.** Below `md` they live in the pinned bottom pill (`ClipboardBar`); from `md` up they are text buttons in the note header, never a floating pill. The pill uses a brighter surface with a faint sage ring and grey icons (coloured icons were too much), has no scrim, and hides itself while it would sit over the Save/Update button. Paste replaces the note and saves with an Undo toast; on an unsaved new space it only fills the note. Paste and Undo show the same `animate-wash` highlight as a refresh, and Paste only appears where the viewer can edit. Copy copies the note text; only when a space has no text does it copy the first image instead (`copyImageToClipboard`, always as PNG). Each image file also has "Copy image" in its menu. Never put text and an image on the clipboard together: the receiving app picks one unpredictably
+- **Copy/Paste placement.** Below `md` they live in the pinned bottom pill (`ClipboardBar`); from `md` up they are text buttons in the note header, never a floating pill. The pill uses a brighter surface with a faint sage ring and grey icons (coloured icons were too much), has no scrim, and hides itself while it would sit over the Save/Update button. Paste replaces the note and saves with an Undo toast; on an unsaved new space it only fills the note. Paste and Undo show the same `animate-wash` highlight as a refresh. Where the viewer can't edit, Paste stays visible but dimmed with a lock icon, and tapping it shows a toast ("Log in to paste into this space" with a Log in action, or "This space is locked by its owner"). Copy copies the note text; only when a space has no text does it copy the first image instead (`copyImageToClipboard`, always as PNG). Each image file also has "Copy image" in its menu. Never put text and an image on the clipboard together: the receiving app picks one unpredictably
 - **No polling.** Space content refetches when the tab/app becomes visible again (at most every 10s, see `useSpace`) and via the manual Sync button; no `refetchInterval`. Never overwrite unsaved edits: show "Newer clip available" with Load / Keep mine
 - **Last-used card is phone only.** It shows on home below `md` and is hidden from `md` up (it looked wrong on desktop). The space is remembered per device in localStorage (`stores/last-space-store.ts`); a pre-paint script in `app/layout.tsx` sets `has-last-space` on `<html>` so the card's slot is reserved before hydration
+- **Browser extension** lives in `extension/` (Chrome and Edge; no Safari, Firefox later). TypeScript compiled with plain `tsc`, no bundler, so imports end in `.js`; styles are Tailwind through PostCSS and import `app/globals.css`, so popup markup uses the app's utility classes and tokens. `extension/build.mjs` writes `extension/dist` (load that folder unpacked) and generates `src/generated/` (Lucide icon markup, base URL). The folder is excluded from the root `tsconfig.json`
+- **Extension clipboard access in the background** goes through the offscreen document with `document.execCommand("paste" / "copy")`. The async Clipboard API fails there ("Document is not focused"); it only works in the popup
+- **The extension has no login of its own.** It calls the site's API with `credentials: "include"` and a host permission, so it acts as whoever is logged in to Kliboard in that browser. `/api/spaces/mine` lists that person's spaces (never private text); `is_owner` on the space response tells it when it may renew the expiry
 - **Android share target.** `app/share/route.ts` (POST) creates a public 1-hour space through `createSpaceRecord` (`lib/spaces/create-space.ts`, shared with `/api/spaces`) and redirects to `/share/saved/[name]`; names come from `lib/share-name.ts`
 - **Lazy deletion** as primary expiration strategy, Vercel Cron as backup
 - **File uploads** go directly from client to Supabase Storage (bypasses Vercel 4.5MB limit)
@@ -135,6 +139,8 @@ Treat this file as living documentation. When the user shares a notable rule, co
 npm run dev          # Start dev server (Turbopack, port 3000)
 npm run build        # Production build
 npm run lint         # ESLint
+npm run dev:extension    # Build the browser extension against localhost into extension/dist
+npm run build:extension  # Build the browser extension against production
 npx tsc --noEmit     # Type-check
 supabase start       # Local Supabase stack
 supabase db push     # Apply migrations

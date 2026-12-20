@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { formatDistanceToNowStrict } from "date-fns";
 import { toast } from "sonner";
@@ -14,6 +15,7 @@ import {
   FolderOpen,
   KeyRound,
   Loader2,
+  Lock,
   Paperclip,
 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -83,6 +85,7 @@ export function LastUsedCard() {
   const name = isMobile ? storedName : null;
   const clearLastSpace = useLastSpaceStore((state) => state.clearLastSpace);
   const { user } = useAuth();
+  const router = useRouter();
   const spaceQuery = useSpace(name ?? "", { enabled: Boolean(name) });
   const updateSpace = useUpdateSpace(name ?? "");
   const [isPasting, setIsPasting] = useState(false);
@@ -201,6 +204,16 @@ export function LastUsedCard() {
 
   async function handlePaste() {
     if (!space || isPasting) return;
+    if (!canModify) {
+      if (user) {
+        toast.info("This space is locked by its owner");
+      } else {
+        toast.info("Log in to paste into this space", {
+          action: { label: "Log in", onClick: () => router.push("/login") },
+        });
+      }
+      return;
+    }
     const result = await readClipboardText();
     if (!result.ok) {
       const message = CLIPBOARD_READ_MESSAGES[result.reason];
@@ -327,17 +340,20 @@ export function LastUsedCard() {
               )}
               Copy
             </button>
-            {canModify && (
+            {space && (
               <button
                 type="button"
                 onClick={handlePaste}
                 disabled={isPasting}
-                className={ACTION_CLASS}
+                aria-disabled={!canModify}
+                className={`${ACTION_CLASS} ${canModify ? "" : "opacity-50"}`}
               >
                 {isPasting ? (
                   <Loader2 className="size-3.5 animate-spin text-muted-foreground" />
-                ) : (
+                ) : canModify ? (
                   <ClipboardPaste className="size-3.5 text-muted-foreground" />
+                ) : (
+                  <Lock className="size-3.5 text-muted-foreground" />
                 )}
                 Paste
               </button>

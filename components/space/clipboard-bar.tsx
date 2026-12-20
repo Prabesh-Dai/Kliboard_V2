@@ -2,13 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
-import { ClipboardPaste, Copy, Loader2 } from "lucide-react";
+import { ClipboardPaste, Copy, Loader2, Lock } from "lucide-react";
 import { baseTransition } from "@/lib/animations";
 
 interface ClipboardBarProps {
   canCopy: boolean;
   isCopying?: boolean;
-  showPaste: boolean;
+  pasteLocked: boolean;
   isPasting: boolean;
   onCopy: () => void;
   onPaste: () => void;
@@ -23,7 +23,7 @@ const BUTTON_CLASS =
 export function ClipboardBar({
   canCopy,
   isCopying = false,
-  showPaste,
+  pasteLocked,
   isPasting,
   onCopy,
   onPaste,
@@ -87,22 +87,23 @@ export function ClipboardBar({
           )}
           Copy
         </button>
-        {showPaste && (
-          <button
-            type="button"
-            onClick={onPaste}
-            disabled={isPasting}
-            tabIndex={isHidden ? -1 : undefined}
-            className={BUTTON_CLASS}
-          >
-            {isPasting ? (
-              <Loader2 className="size-3.5 animate-spin text-muted-foreground" />
-            ) : (
-              <ClipboardPaste className="size-3.5 text-muted-foreground" />
-            )}
-            Paste
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={onPaste}
+          disabled={isPasting}
+          aria-disabled={pasteLocked}
+          tabIndex={isHidden ? -1 : undefined}
+          className={`${BUTTON_CLASS} ${pasteLocked ? "opacity-50" : ""}`}
+        >
+          {isPasting ? (
+            <Loader2 className="size-3.5 animate-spin text-muted-foreground" />
+          ) : pasteLocked ? (
+            <Lock className="size-3.5 text-muted-foreground" />
+          ) : (
+            <ClipboardPaste className="size-3.5 text-muted-foreground" />
+          )}
+          Paste
+        </button>
       </motion.div>
     </div>
   );

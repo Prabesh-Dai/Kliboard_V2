@@ -1,0 +1,34 @@
+{
+  "manifest_version": 3,
+  "name": "Kliboard",
+  "description": "Send and copy text between your devices through a Kliboard space.",
+  "version": "0.1.0",
+  "minimum_chrome_version": "116",
+  "icons": {
+    "32": "icons/icon-32.png",
+    "128": "icons/icon-192.png"
+  },
+  "action": {
+    "default_title": "Kliboard",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "32": "icons/icon-32.png",
+      "128": "icons/icon-192.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "permissions": ["storage", "offscreen", "clipboardRead", "clipboardWrite", "contextMenus"],
+  "host_permissions": ["https://www.kliboard.online/*"],
+  "commands": {
+    "send-clipboard": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+K",
+        "mac": "Command+Shift+K"
+      },
+      "description": "Send the clipboard to your linked space"
+    }
+  }
+}
