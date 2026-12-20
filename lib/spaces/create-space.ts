@@ -3,11 +3,13 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { anonCreateRateLimiter } from "@/lib/rate-limit";
 import { generateClaimToken, hashClaimToken } from "@/lib/claim-token";
-import { hashSpacePassword } from "@/lib/space-access";
+import { hashSpacePassword, isSpaceAccessConfigured } from "@/lib/space-access";
+import { isContentEncryptionConfigured, storedContent } from "@/lib/content-crypto";
 import {
   GLOBAL_ANON_SPACE_CAP,
   MAX_ANON_DURATION_MINUTES,
   MAX_SPACE_STORAGE_BYTES,
+  PRIVATE_SPACES_UNAVAILABLE,
 } from "@/lib/constants";
 import type { CreateSpaceInput } from "@/lib/schemas/space.schema";
 import type { Database } from "@/lib/types/database.types";
@@ -77,6 +79,13 @@ export async function createSpaceRecord(
     return { ok: false, status: 403, error: "Sign in to create a private space" };
   }
 
+  if (is_private && (!isSpaceAccessConfigured() || !isContentEncryptionConfigured())) {
+    console.error(
+      "SPACE_ACCESS_SECRET or SPACE_CONTENT_KEY is not configured; refusing to create private space"
+    );
+    return { ok: false, status: 503, error: PRIVATE_SPACES_UNAVAILABLE };
+  }
+
   if (!user && duration > MAX_ANON_DURATION_MINUTES) {
     return { ok: false, status: 403, error: "Sign in to keep spaces longer than 1 day" };
   }
@@ -116,7 +125,7 @@ export async function createSpaceRecord(
 
   const insertPayload = {
     name: normalizedName,
-    content,
+    content: storedContent(content, is_private),
     duration,
     expires_at: expiresAt,
     is_locked: true,
@@ -175,12 +184,12 @@ export async function createSpaceRecord(
       await insertFiles(retryData.id, files);
     }
 
-    return toResult(retryData, claimToken);
+    return toResult({ ...retryData, content }, claimToken);
   }
 
   if (files?.length && data) {
     await insertFiles(data.id, files);
   }
 
-  return toResult(data, claimToken);
+  return toResult({ ...data, content }, claimToken);
 }
