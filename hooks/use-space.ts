@@ -15,6 +15,7 @@ interface Space {
   created_at: string;
   updated_at: string;
   is_admin?: boolean;
+  file_count?: number;
 }
 
 export type SpaceError = Error & {
@@ -34,11 +35,18 @@ async function fetchSpace(name: string): Promise<Space> {
   return res.json();
 }
 
-export function useSpace(name: string) {
+const FOCUS_REFETCH_MIN_INTERVAL_MS = 10_000;
+
+export function useSpace(name: string, options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: ["space", name],
     queryFn: () => fetchSpace(name),
-    refetchOnWindowFocus: false,
+    enabled: options?.enabled ?? true,
+    refetchOnWindowFocus: (query) => {
+      if (query.state.data === undefined) return false;
+      const age = Date.now() - query.state.dataUpdatedAt;
+      return age > FOCUS_REFETCH_MIN_INTERVAL_MS ? "always" : false;
+    },
     retry: (failureCount, error) => {
       const err = error as SpaceError;
       if (
@@ -156,10 +164,13 @@ export function useUpdateSpace(name: string) {
         const errorData = await res.json();
         throw new Error(errorData.error ?? res.statusText);
       }
-      return res.json();
+      return res.json() as Promise<Space>;
     },
     onSuccess: (data) => {
-      queryClient.setQueryData(["space", name], data);
+      queryClient.setQueryData<Space>(["space", name], (previous) => ({
+        ...previous,
+        ...data,
+      }));
       queryClient.invalidateQueries({ queryKey: ["dashboard-spaces"] });
       queryClient.invalidateQueries({ queryKey: ["recent-spaces"] });
     },
@@ -209,7 +220,7 @@ export function useRecentSpaces() {
   return useQuery({
     queryKey: ["recent-spaces"],
     queryFn: async () => {
-      const res = await fetch("/api/spaces/recent");
+      const res = await fetch("/api/spaces/recent?limit=7");
       if (!res.ok) {
         const errorData = await res.json();
         throw new Error(errorData.error ?? res.statusText);

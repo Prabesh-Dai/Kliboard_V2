@@ -30,7 +30,7 @@ import {
   screenFade,
   baseTransition,
 } from "@/lib/animations";
-import { Trash2, ExternalLink, Clock, Lock, LockOpen, Loader2, Plus, KeyRound } from "lucide-react";
+import { Trash2, Clock, Lock, LockOpen, Loader2, Plus, KeyRound } from "lucide-react";
 
 interface UserSpace {
   id: string;
@@ -168,19 +168,19 @@ export default function DashboardPage() {
                     exit="exit"
                     transition={{ ...baseTransition, delay: index * 0.03 }}
                     layout
-                    className={`group flex items-center justify-between rounded-lg p-5 transition-colors hover:bg-surface-container ${
-                      index % 2 === 0 ? "bg-surface-container-low" : "bg-surface-dim"
-                    }`}
+                    className="group relative flex items-center justify-between rounded-lg bg-surface-container p-5 ring-1 ring-panel-edge transition-colors hover:bg-surface-container-high"
                   >
+                    <Link
+                      href={`/space/${space.name}`}
+                      aria-label={`Open ${space.name}`}
+                      className="absolute inset-0 rounded-lg"
+                    />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
-                        <Link
-                          href={`/space/${space.name}`}
-                          className="font-heading font-medium tracking-tight hover:text-primary"
-                        >
+                        <p className="truncate font-heading font-medium tracking-tight transition-colors group-hover:text-primary">
                           {space.name}
-                        </Link>
-                        <Badge variant="secondary">
+                        </p>
+                        <Badge variant="secondary" className="dark:bg-surface-bright">
                           {space.is_locked ? (
                             <><Lock className="mr-1 size-3" />Locked</>
                           ) : (
@@ -188,7 +188,7 @@ export default function DashboardPage() {
                           )}
                         </Badge>
                         {space.is_private && (
-                          <Badge variant="secondary">
+                          <Badge variant="secondary" className="dark:bg-surface-bright">
                             <KeyRound className="mr-1 size-3" />Private
                           </Badge>
                         )}
@@ -206,13 +206,11 @@ export default function DashboardPage() {
                           : `Expires ${formatDistanceToNow(new Date(space.expires_at), { addSuffix: true })}`}
                       </div>
                     </div>
-                    <div className="ml-4 flex shrink-0 gap-1">
-                      <Button variant="ghost" size="icon" nativeButton={false} render={<Link href={`/space/${space.name}`} />}>
-                        <ExternalLink className="size-4" />
-                      </Button>
+                    <div className="relative ml-4 flex shrink-0 gap-1">
                       <Button
                         variant="ghost"
                         size="icon"
+                        aria-label={`Delete ${space.name}`}
                         onClick={() => setDeleteTarget(space.name)}
                         disabled={deleteSpace.isPending}
                       >

@@ -41,7 +41,9 @@ import {
   Loader2,
   EllipsisVertical,
   Music,
+  Copy,
 } from "lucide-react";
+import { copyImageToClipboard, IMAGE_COPY_MESSAGES } from "@/lib/clipboard";
 
 export interface PendingFile {
   id: string;
@@ -240,6 +242,24 @@ function FileActionsMenu({
     onDelete(file);
   }
 
+  function handleCopyImage() {
+    const url = fileUrl(file);
+    if (!url) {
+      toast.error("File link unavailable");
+      return;
+    }
+    toast.promise(
+      copyImageToClipboard(url).then((result) => {
+        if (!result.ok) throw new Error(IMAGE_COPY_MESSAGES[result.reason]);
+      }),
+      {
+        loading: "Copying image…",
+        success: "Image copied",
+        error: (err) => (err instanceof Error ? err.message : "Couldn't copy the image"),
+      }
+    );
+  }
+
   return (
     <>
       <DropdownMenu>
@@ -263,6 +283,12 @@ function FileActionsMenu({
             )}
             {isDownloading ? "Downloading…" : "Download"}
           </DropdownMenuItem>
+          {isImageFile(file.mime_type) && file.signed_url && (
+            <DropdownMenuItem className="cursor-pointer" onClick={handleCopyImage}>
+              <Copy className="mr-2 size-3.5" />
+              Copy image
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem className="cursor-pointer" onClick={() => onShare(file)}>
             {isCopied ? (
               <Check className="mr-2 size-3.5 text-primary" />
@@ -492,7 +518,7 @@ export function FileList({
                     animate="visible"
                     exit="exit"
                     transition={baseTransition}
-                    className={`relative flex flex-col gap-2 rounded-lg bg-surface-container-low px-4 py-3 ${uploading ? "opacity-60" : ""}`}
+                    className={`relative flex flex-col gap-2 rounded-lg bg-surface-container ring-1 ring-panel-edge px-4 py-3 ${uploading ? "opacity-60" : ""}`}
                   >
                     {uploading && (
                       <div className="absolute inset-0 z-10 flex items-center justify-center gap-2 rounded-lg">
@@ -546,7 +572,7 @@ export function FileList({
                   animate="visible"
                   exit="exit"
                   transition={baseTransition}
-                  className={`group relative flex flex-col gap-2 rounded-lg bg-surface-container-low px-4 py-3 ${isDeleting ? "opacity-50" : ""}`}
+                  className={`group relative flex flex-col gap-2 rounded-lg bg-surface-container ring-1 ring-panel-edge px-4 py-3 ${isDeleting ? "opacity-50" : ""}`}
                 >
                   {isDeleting && (
                     <div className="absolute inset-0 z-10 flex items-center justify-center gap-2 rounded-lg">
@@ -608,10 +634,10 @@ export function FileList({
                       animate="visible"
                       exit="exit"
                       transition={baseTransition}
-                      className="group relative flex flex-col overflow-hidden rounded-lg bg-surface-container-low"
+                      className="group relative flex flex-col overflow-hidden rounded-lg bg-surface-container ring-1 ring-panel-edge"
                     >
                       {uploading && (
-                        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-surface-container-low/80">
+                        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-surface-container/80">
                           {exiting ? (
                             <>
                               <Check className="size-5 text-primary" />
@@ -666,10 +692,10 @@ export function FileList({
                     animate="visible"
                     exit="exit"
                     transition={baseTransition}
-                    className="group relative flex flex-col overflow-hidden rounded-lg bg-surface-container-low"
+                    className="group relative flex flex-col overflow-hidden rounded-lg bg-surface-container ring-1 ring-panel-edge"
                   >
                     {uploading && (
-                      <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-surface-container-low/80">
+                      <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-surface-container/80">
                         {exiting ? (
                           <>
                             <Check className="size-5 text-primary" />
@@ -733,10 +759,10 @@ export function FileList({
                     animate="visible"
                     exit="exit"
                     transition={baseTransition}
-                    className={`group relative flex flex-col overflow-hidden rounded-lg bg-surface-container-low ${isDeleting ? "opacity-50" : ""}`}
+                    className={`group relative flex flex-col overflow-hidden rounded-lg bg-surface-container ring-1 ring-panel-edge ${isDeleting ? "opacity-50" : ""}`}
                   >
                     {isDeleting && (
-                      <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-surface-container-low/80">
+                      <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-surface-container/80">
                         <Loader2 className="size-5 animate-spin text-destructive" />
                         <p className="text-[10px] font-medium uppercase tracking-wider text-destructive">
                           Deleting
@@ -778,10 +804,10 @@ export function FileList({
                   animate="visible"
                   exit="exit"
                   transition={baseTransition}
-                  className={`group relative flex flex-col overflow-hidden rounded-lg bg-surface-container-low ${isDeleting ? "opacity-50" : ""}`}
+                  className={`group relative flex flex-col overflow-hidden rounded-lg bg-surface-container ring-1 ring-panel-edge ${isDeleting ? "opacity-50" : ""}`}
                 >
                   {isDeleting ? (
-                    <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-surface-container-low/80">
+                    <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-surface-container/80">
                       <Loader2 className="size-5 animate-spin text-destructive" />
                       <p className="text-[10px] font-medium uppercase tracking-wider text-destructive">
                         Deleting

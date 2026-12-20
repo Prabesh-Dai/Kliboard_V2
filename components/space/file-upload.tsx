@@ -166,16 +166,16 @@ export function FileUpload({ onFilesSelected, maxFiles, pendingFiles = [], onRem
         setDragging(true);
       }}
       onDragLeave={() => setDragging(false)}
-      className={`relative flex flex-1 flex-col overflow-hidden rounded-lg bg-surface-container-low transition-colors ${
+      className={`relative flex flex-1 flex-col overflow-hidden rounded-lg bg-surface-container transition-colors md:bg-surface-container-low ${
         disabled
           ? "border-0"
           : dragging
             ? "border border-dashed border-primary/40 bg-primary/5"
-            : "border border-dashed border-ghost-border"
+            : "border border-dashed border-panel-edge md:border-ghost-border"
       } ${pendingFiles.length > 0 ? "p-4" : "p-3 md:items-center md:justify-center md:p-6 md:text-center"}`}
     >
       {dragging && pendingFiles.length > 0 && (
-        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 rounded-lg bg-surface-container-low/90 backdrop-blur-[2px]">
+        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 rounded-lg bg-surface-container/90 backdrop-blur-[2px] md:bg-surface-container-low/90">
           <Upload className="size-5 text-primary/70" />
           <p className="text-xs font-medium text-muted-foreground">Drop files here</p>
         </div>

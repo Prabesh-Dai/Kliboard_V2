@@ -7,6 +7,7 @@ import { format } from "date-fns";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useRecentSpaces, useAllRecentSpaces } from "@/hooks/use-space";
 import { useAuth } from "@/components/auth-provider";
+import { useLastSpaceName } from "@/stores/last-space-store";
 import { fadeUp, baseTransition } from "@/lib/animations";
 import { FileText, Paperclip, FolderOpen, CircleDashed, Lock, LockOpen, Loader2 } from "lucide-react";
 import {
@@ -87,7 +88,7 @@ function SpaceCard({
   const Icon = getIcon(!!space.content?.trim(), space.file_count > 0);
   const { pending } = useLinkStatus();
   return (
-    <div className="group relative flex flex-col gap-2 rounded-lg bg-surface-container-low p-4 transition-colors hover:bg-surface-container">
+    <div className="group relative flex flex-col gap-2 rounded-lg bg-surface-container ring-1 ring-panel-edge p-4 transition-colors hover:bg-surface-container-high">
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           <Icon className="size-3.5 shrink-0 text-muted-foreground transition-colors group-hover:text-primary" />
@@ -126,6 +127,10 @@ export function RecentSpacesGrid() {
   const showLock = Boolean(user);
   const [open, setOpen] = useState(false);
   const { data: allSpaces, isLoading: allLoading } = useAllRecentSpaces(open);
+  const lastSpaceName = useLastSpaceName();
+  const gridSpaces = spaces?.slice(0, GRID_LIMIT + 1) ?? [];
+  const lastUsedIndex = gridSpaces.findIndex((space) => space.name === lastSpaceName);
+  const mobileNeedsExtra = lastUsedIndex !== -1 && lastUsedIndex < GRID_LIMIT;
   const hasMore = !isLoading && spaces && spaces.length >= GRID_LIMIT;
 
   const dialogSpaces = allSpaces ?? spaces;
@@ -139,25 +144,32 @@ export function RecentSpacesGrid() {
               <Skeleton key={i} className="h-28 rounded-lg" />
             ))}
           </div>
-        ) : error || !spaces?.length ? (
+        ) : error || !gridSpaces.length ? (
           <div className="flex min-h-28 items-center justify-center">
             <p className="text-[10px] uppercase tracking-[0.25em] text-muted-foreground">No recently visited spaces</p>
           </div>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {spaces.slice(0, GRID_LIMIT).map((space, index) => (
-              <motion.div
-                key={space.id}
-                variants={fadeUp}
-                initial="hidden"
-                animate="visible"
-                transition={{ ...baseTransition, delay: index * 0.03 }}
-              >
-                <Link href={`/space/${space.name}`}>
-                  <SpaceCard space={space} showLock={showLock} />
-                </Link>
-              </motion.div>
-            ))}
+            {gridSpaces.map((space, index) => {
+              const isExtra = index === GRID_LIMIT;
+              if (isExtra && !mobileNeedsExtra) return null;
+              const visibility =
+                index === lastUsedIndex ? "max-md:hidden" : isExtra ? "md:hidden" : undefined;
+              return (
+                <motion.div
+                  key={space.id}
+                  variants={fadeUp}
+                  initial="hidden"
+                  animate="visible"
+                  transition={{ ...baseTransition, delay: index * 0.03 }}
+                  className={visibility}
+                >
+                  <Link href={`/space/${space.name}`}>
+                    <SpaceCard space={space} showLock={showLock} />
+                  </Link>
+                </motion.div>
+              );
+            })}
           </div>
         )}
       </div>

@@ -101,7 +101,7 @@ export default function AboutPage() {
           {faqs.map((faq) => (
             <div
               key={faq.q}
-              className="rounded-sm bg-surface-container-low px-5 py-4"
+              className="rounded-sm bg-surface-container ring-1 ring-panel-edge px-5 py-4"
             >
               <dt className="font-heading text-base font-medium tracking-tight">
                 {faq.q}
@@ -125,7 +125,7 @@ export default function AboutPage() {
                 href={project.href}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="group flex items-start justify-between gap-6 rounded-sm bg-surface-container-low px-5 py-4 transition-colors hover:bg-surface-container"
+                className="group flex items-start justify-between gap-6 rounded-sm bg-surface-container ring-1 ring-panel-edge px-5 py-4 transition-colors hover:bg-surface-container-high"
               >
                 <div className="min-w-0">
                   <p className="font-heading text-base font-medium tracking-tight">
@@ -151,7 +151,7 @@ export default function AboutPage() {
             href="https://github.com/bababubudev"
             target="_blank"
             rel="noopener noreferrer"
-            className="group inline-flex items-center gap-2 rounded-sm bg-surface-container-low px-4 py-2 text-sm transition-colors hover:bg-surface-container"
+            className="group inline-flex items-center gap-2 rounded-sm bg-surface-container ring-1 ring-panel-edge px-4 py-2 text-sm transition-colors hover:bg-surface-container-high"
           >
             github
             <ExternalLink className="size-3.5 text-muted-foreground transition-colors group-hover:text-foreground" />
@@ -160,7 +160,7 @@ export default function AboutPage() {
             href="https://www.linkedin.com/in/prabesh-sharma-767977232/"
             target="_blank"
             rel="noopener noreferrer"
-            className="group inline-flex items-center gap-2 rounded-sm bg-surface-container-low px-4 py-2 text-sm transition-colors hover:bg-surface-container"
+            className="group inline-flex items-center gap-2 rounded-sm bg-surface-container ring-1 ring-panel-edge px-4 py-2 text-sm transition-colors hover:bg-surface-container-high"
           >
             linkedin
             <ExternalLink className="size-3.5 text-muted-foreground transition-colors group-hover:text-foreground" />

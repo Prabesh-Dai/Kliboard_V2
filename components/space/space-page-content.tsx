@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useCallback, useEffect, useRef, lazy, Suspense } from "react";
+import { useState, useCallback, useEffect, useEffectEvent, useRef, lazy, Suspense } from "react";
 import { toast } from "sonner";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { format, isToday, isTomorrow } from "date-fns";
 
 function formatCountdown(expiresAt: string): string {
@@ -75,7 +75,17 @@ import { DetectedLinks } from "@/components/space/detected-links";
 import { SpaceAccessMenu } from "@/components/space/space-access-menu";
 import { SetPasswordDialog } from "@/components/space/set-password-dialog";
 import { SpacePasswordDialog } from "@/components/space/space-password-dialog";
-import { MAX_FILES_PER_SPACE } from "@/lib/constants";
+import { ClipboardBar } from "@/components/space/clipboard-bar";
+import { ChangeWash } from "@/components/space/change-wash";
+import { getChangedLines, type WashLine } from "@/lib/changed-lines";
+import {
+  readClipboardText,
+  copyImageToClipboard,
+  CLIPBOARD_READ_MESSAGES,
+  IMAGE_COPY_MESSAGES,
+} from "@/lib/clipboard";
+import { useLastSpaceStore } from "@/stores/last-space-store";
+import { MAX_FILES_PER_SPACE, MAX_CONTENT_LENGTH, IMAGE_MIME_TYPES } from "@/lib/constants";
 import {
   fadeUp,
   fadeIn,
@@ -100,7 +110,12 @@ import {
   X,
   Loader2,
   KeyRound,
+  Copy,
+  ClipboardPaste,
 } from "lucide-react";
+
+const HEADER_ACTION_CLASS =
+  "flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1 text-[10px] uppercase tracking-wider text-muted-foreground transition-colors hover:bg-surface-container-high hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-muted-foreground";
 
 const MD_PATTERNS = [
   /^#{1,6}\s/m,
@@ -169,6 +184,19 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
   const [passwordDialogOpen, setPasswordDialogOpen] = useState(false);
   const [passwordDialogMode, setPasswordDialogMode] = useState<"set" | "rotate">("set");
   const [unlockError, setUnlockError] = useState<string>();
+  const [remoteSeen, setRemoteSeen] = useState<string | null>(null);
+  const [incomingContent, setIncomingContent] = useState<string | null>(null);
+  const [wash, setWash] = useState<{ id: number; lines: WashLine[] } | null>(null);
+  const [refreshNotice, setRefreshNotice] = useState<{
+    id: number;
+    kind: "updated" | "current" | "failed";
+  } | null>(null);
+  const [wasRefetching, setWasRefetching] = useState(false);
+  const [isPasting, setIsPasting] = useState(false);
+  const [isCopyingImage, setIsCopyingImage] = useState(false);
+  const [saveButtonElement, setSaveButtonElement] = useState<HTMLDivElement | null>(null);
+  const reduceMotion = useReducedMotion();
+  const setLastSpace = useLastSpaceStore((state) => state.setLastSpace);
 
   useEffect(() => {
     let cancelled = false;
@@ -215,10 +243,17 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
     queryFn: async () => {
       const res = await fetch(`/api/spaces/${space?.name ?? name}/files`);
       if (!res.ok) return [];
-      return res.json() as Promise<{ id: string }[]>;
+      return res.json() as Promise<
+        { id: string; mime_type: string; signed_url: string | null }[]
+      >;
     },
     enabled: Boolean(space),
   });
+  const firstImageUrl =
+    remoteFiles?.find(
+      (file) => IMAGE_MIME_TYPES.includes(file.mime_type) && file.signed_url
+    )?.signed_url ?? null;
+  const canCopy = Boolean(content) || Boolean(firstImageUrl);
 
   if (space && prevSpaceId !== space.id) {
     setPrevSpaceId(space.id);
@@ -228,6 +263,9 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
     setSyncedDuration(space.duration);
     setPendingPrivate(space.is_private);
     setPendingPassword(null);
+    setRemoteSeen(space.content);
+    setIncomingContent(null);
+    setWash(null);
   }
 
   if (is404 && prevSpaceId !== null) {
@@ -238,7 +276,70 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
     setSyncedDuration(5);
     setPendingPrivate(false);
     setPendingPassword(null);
+    setRemoteSeen(null);
+    setIncomingContent(null);
+    setWash(null);
   }
+
+  const isRefetching = spaceQuery.isRefetching;
+  const isCurrentSpace = Boolean(space && prevSpaceId === space.id);
+  let remoteChangedNow = false;
+
+  if (space && isCurrentSpace && remoteSeen !== null && space.content !== remoteSeen) {
+    remoteChangedNow = true;
+    setRemoteSeen(space.content);
+    if (space.content === content) {
+      setSyncedContent(space.content);
+      setIncomingContent(null);
+    } else if (content === syncedContent) {
+      const lines = getChangedLines(content, space.content);
+      setWash((prev) => ({ id: (prev?.id ?? 0) + 1, lines }));
+      setContent(space.content);
+      setSyncedContent(space.content);
+      setIncomingContent(null);
+      setRefreshNotice((prev) => ({ id: (prev?.id ?? 0) + 1, kind: "updated" }));
+    } else {
+      setIncomingContent(space.content);
+    }
+  }
+
+  if (
+    space &&
+    isCurrentSpace &&
+    space.duration !== syncedDuration &&
+    duration === syncedDuration
+  ) {
+    setDuration(space.duration);
+    setSyncedDuration(space.duration);
+  }
+
+  if (isRefetching !== wasRefetching) {
+    setWasRefetching(isRefetching);
+    if (!isRefetching && space && !remoteChangedNow) {
+      const kind = spaceQuery.isRefetchError ? "failed" : "current";
+      setRefreshNotice((prev) => ({ id: (prev?.id ?? 0) + 1, kind }));
+    }
+  }
+
+  useEffect(() => {
+    if (!refreshNotice) return;
+    const id = setTimeout(
+      () => setRefreshNotice(null),
+      refreshNotice.kind === "updated" ? 6000 : 2000
+    );
+    return () => clearTimeout(id);
+  }, [refreshNotice]);
+
+  useEffect(() => {
+    if (!wash) return;
+    const id = setTimeout(() => setWash(null), 2000);
+    return () => clearTimeout(id);
+  }, [wash]);
+
+  const savedSpaceName = space?.name;
+  useEffect(() => {
+    if (savedSpaceName) setLastSpace(savedSpaceName);
+  }, [savedSpaceName, setLastSpace]);
 
   useEffect(() => {
     if (is404) {
@@ -411,10 +512,16 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
     try {
       const { data: fresh } = await refetch();
       if (fresh) {
+        if (fresh.content !== content) {
+          const lines = getChangedLines(content, fresh.content);
+          setWash((prev) => ({ id: (prev?.id ?? 0) + 1, lines }));
+        }
         setContent(fresh.content);
         setDuration(fresh.duration);
         setSyncedContent(fresh.content);
         setSyncedDuration(fresh.duration);
+        setRemoteSeen(fresh.content);
+        setIncomingContent(null);
       }
       showStatus("Synced");
     } finally {
@@ -423,6 +530,14 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
   }
 
   async function handleCopy() {
+    if (!content && firstImageUrl) {
+      setIsCopyingImage(true);
+      const result = await copyImageToClipboard(firstImageUrl);
+      setIsCopyingImage(false);
+      if (result.ok) showStatus("Image copied");
+      else toast.error(IMAGE_COPY_MESSAGES[result.reason]);
+      return;
+    }
     try {
       await navigator.clipboard.writeText(content);
       showStatus("Copied!");
@@ -431,6 +546,116 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
       toast.error(msg);
     }
   }
+
+  async function handlePaste() {
+    const result = await readClipboardText();
+    if (!result.ok) {
+      const message = CLIPBOARD_READ_MESSAGES[result.reason];
+      if (result.reason === "empty") toast.warning(message);
+      else toast.error(message);
+      return;
+    }
+    await applyPastedText(result.text);
+  }
+
+  async function applyPastedText(text: string) {
+    if (!canModify || isPasting || isSaving) return;
+    if (text.length > MAX_CONTENT_LENGTH) {
+      toast.error(
+        `That's too long to paste (max ${MAX_CONTENT_LENGTH.toLocaleString()} characters)`
+      );
+      return;
+    }
+    if (space && text === content && text === syncedContent) {
+      showStatus("Already saved");
+      return;
+    }
+
+    const pastedLines = getChangedLines(content, text);
+    setContent(text);
+    setWash((prev) => ({ id: (prev?.id ?? 0) + 1, lines: pastedLines }));
+
+    if (!space) {
+      showStatus("Pasted");
+      return;
+    }
+
+    const previousLocal = content;
+    const previousSaved = syncedContent;
+    setIncomingContent(null);
+    setIsPasting(true);
+    try {
+      await updateSpace.mutateAsync({ content: text });
+      setSyncedContent(text);
+      toast.success("Pasted and saved", {
+        action: {
+          label: "Undo",
+          onClick: () => undoPaste(text, previousLocal, previousSaved),
+        },
+      });
+    } catch (err) {
+      setContent(previousLocal);
+      setWash(null);
+      const msg = err instanceof Error ? err.message : "Couldn't save the pasted text";
+      toast.error(msg);
+    } finally {
+      setIsPasting(false);
+    }
+  }
+
+  async function undoPaste(pastedText: string, previousLocal: string, previousSaved: string) {
+    const restoredLines = getChangedLines(pastedText, previousLocal);
+    setContent(previousLocal);
+    setWash((prev) => ({ id: (prev?.id ?? 0) + 1, lines: restoredLines }));
+    setSyncedContent(previousSaved);
+    setRemoteSeen(previousSaved);
+    setIsPasting(true);
+    try {
+      await updateSpace.mutateAsync({ content: previousSaved });
+      toast.success("Paste undone");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Couldn't undo the paste";
+      toast.error(msg);
+    } finally {
+      setIsPasting(false);
+    }
+  }
+
+  function handleLoadIncoming() {
+    if (incomingContent === null) return;
+    const lines = getChangedLines(content, incomingContent);
+    setWash((prev) => ({ id: (prev?.id ?? 0) + 1, lines }));
+    setContent(incomingContent);
+    setSyncedContent(incomingContent);
+    setIncomingContent(null);
+    setRefreshNotice((prev) => ({ id: (prev?.id ?? 0) + 1, kind: "updated" }));
+  }
+
+  function handleKeepMine() {
+    if (incomingContent === null) return;
+    setSyncedContent(incomingContent);
+    setIncomingContent(null);
+  }
+
+  const pasteFromShortcut = useEffectEvent((text: string) => {
+    void applyPastedText(text);
+  });
+
+  useEffect(() => {
+    if (!canModify) return;
+    function handleWindowPaste(event: ClipboardEvent) {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, [contenteditable='true']")) return;
+      if (document.querySelector("[role='dialog'], [role='alertdialog']")) return;
+      if (event.clipboardData?.files.length) return;
+      const text = event.clipboardData?.getData("text/plain");
+      if (!text) return;
+      event.preventDefault();
+      pasteFromShortcut(text);
+    }
+    window.addEventListener("paste", handleWindowPaste);
+    return () => window.removeEventListener("paste", handleWindowPaste);
+  }, [canModify]);
 
   function handleDownloadMd() {
     const blob = new Blob([content], { type: "text/markdown" });
@@ -465,6 +690,19 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
   const contentIsMarkdown = hasMarkdown(content);
   const willRenderMarkdown = !canModify && !isNewSpace && contentIsMarkdown;
   const showSkeleton = isLoading || (willRenderMarkdown && !markdownChunkReady);
+  const hasMenuItems = Boolean(space) || (Boolean(content) && contentIsMarkdown);
+
+  const refreshLabel = isRefetching
+    ? "Syncing…"
+    : refreshNotice?.kind === "updated"
+      ? "Updated just now"
+      : refreshNotice?.kind === "current"
+        ? "Up to date"
+        : refreshNotice?.kind === "failed"
+          ? "Couldn't refresh"
+          : "";
+  const headerStatus = statusText || refreshLabel;
+  const showSyncSpinner = !statusText && isRefetching;
 
   function handleSaveClick() {
     if (!canSave || !hasChanges) return;
@@ -744,7 +982,7 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
                 </motion.div>
               </div>
               <div className="mb-10 grid gap-5 md:grid-cols-[1fr_320px]">
-                <motion.div variants={fadeUp} transition={baseTransition} className="rounded-lg bg-surface-container-low p-6 ring-1 ring-ghost-border">
+                <motion.div variants={fadeUp} transition={baseTransition} className="rounded-lg bg-surface-container ring-1 ring-panel-edge p-6">
                   <div className="mb-4 flex items-center gap-2">
                     <Skeleton className="size-3.5 rounded" />
                     <Skeleton className="h-4 w-20" />
@@ -805,7 +1043,7 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
               </p>
             </div>
           </motion.div>
-        ) : error && !isNewSpace ? (
+        ) : error && !isNewSpace && !space ? (
           <motion.div
             key="error"
             variants={fadeIn}
@@ -826,26 +1064,26 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
             exit="exit"
           >
             <motion.div variants={staggerContainer} initial="hidden" animate="visible">
-              <motion.div variants={fadeUp} transition={baseTransition} className="mb-10 flex items-start justify-between gap-4">
-                <div className="relative min-w-0 pt-2">
-                  <div className="flex min-h-8 items-center gap-2">
-                    <SpaceAccessMenu
-                      isPrivate={isPrivate}
-                      isLocked={isLocked}
-                      spaceExists={Boolean(space)}
-                      showLockState={Boolean(user && space)}
-                      canSetVisibility={canSetVisibility}
-                      canToggleLock={canToggleLock && Boolean(space)}
-                      visibilityPending={setVisibility.isPending}
-                      lockPending={toggleLock.isPending}
-                      onVisibilityChange={handleVisibilityChange}
-                      onToggleLock={handleToggleLock}
-                      onRotatePassword={() => {
-                        setPasswordDialogMode("rotate");
-                        setPasswordDialogOpen(true);
-                      }}
-                    />
-                  </div>
+              <motion.div variants={fadeUp} transition={baseTransition} className="mb-10 grid grid-cols-[minmax(0,1fr)_auto] gap-x-4">
+                <div className="col-span-2 mt-2 flex min-h-8 items-center gap-2 sm:col-span-1">
+                  <SpaceAccessMenu
+                    isPrivate={isPrivate}
+                    isLocked={isLocked}
+                    spaceExists={Boolean(space)}
+                    showLockState={Boolean(user && space)}
+                    canSetVisibility={canSetVisibility}
+                    canToggleLock={canToggleLock && Boolean(space)}
+                    visibilityPending={setVisibility.isPending}
+                    lockPending={toggleLock.isPending}
+                    onVisibilityChange={handleVisibilityChange}
+                    onToggleLock={handleToggleLock}
+                    onRotatePassword={() => {
+                      setPasswordDialogMode("rotate");
+                      setPasswordDialogOpen(true);
+                    }}
+                  />
+                </div>
+                <div className="relative col-start-1 row-start-2 min-w-0 self-center sm:self-start">
                   <h1
                     ref={nameRef}
                     onClick={() => nameClipped && setNameExpanded((v) => !v)}
@@ -865,7 +1103,7 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
                     </motion.p>
                   )}
                 </div>
-                <div className="flex shrink-0 items-stretch overflow-hidden rounded-lg bg-surface-container-low">
+                <div className="col-start-2 row-start-2 flex shrink-0 items-stretch self-center overflow-hidden rounded-lg bg-surface-container ring-1 ring-panel-edge sm:row-span-2 sm:row-start-1 sm:self-end">
                   <DeletionCountdown
                     countdown={countdown}
                     isSaved={Boolean(space)}
@@ -879,7 +1117,7 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
 
               <motion.div variants={fadeUp} transition={baseTransition} className="mb-10 grid gap-5 md:grid-cols-[1fr_320px]">
                 <div
-                  className="relative flex min-w-0 flex-col gap-2 overflow-hidden rounded-lg bg-surface-container-low p-4 pt-2 ring-1 ring-ghost-border transition-shadow focus-within:ring-primary/30 md:p-6"
+                  className="relative flex min-w-0 flex-col gap-2 overflow-hidden rounded-lg bg-surface-container ring-1 ring-panel-edge p-4 pt-2 transition-shadow focus-within:ring-primary/30 md:p-6"
                   onClick={(e) => {
                     if (canModify && !(e.target as HTMLElement).closest("button")) {
                       textareaRef.current?.focus();
@@ -892,17 +1130,19 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
                       <p className="font-heading text-sm font-medium"><span className="hidden sm:inline">Add </span>Note</p>
                     </div>
                     <div className="flex items-center gap-2">
-                      <AnimatePresence>
-                        {statusText && !menuOpen && (
+                      <AnimatePresence mode="wait" initial={false}>
+                        {headerStatus && !menuOpen && (
                           <motion.span
-                            variants={fadeIn}
+                            key={headerStatus}
+                            variants={fadeUp}
                             initial="hidden"
                             animate="visible"
                             exit="exit"
-                            transition={{ duration: DURATION.fast }}
-                            className="text-[10px] uppercase tracking-wider text-muted-foreground"
+                            transition={{ duration: DURATION.fast, ease: EASE_OUT }}
+                            className="flex items-center gap-1 whitespace-nowrap text-[10px] uppercase tracking-wider text-muted-foreground"
                           >
-                            {statusText}
+                            {showSyncSpinner && <Loader2 className="size-2.5 animate-spin" />}
+                            {headerStatus}
                           </motion.span>
                         )}
                       </AnimatePresence>
@@ -913,6 +1153,38 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
                         >
                           Preview
                         </button>
+                      )}
+                      {!menuOpen && (
+                        <div className="hidden items-center gap-1 md:flex">
+                          <button
+                            type="button"
+                            onClick={handleCopy}
+                            disabled={!canCopy || isCopyingImage}
+                            className={HEADER_ACTION_CLASS}
+                          >
+                            {isCopyingImage ? (
+                              <Loader2 className="size-3 animate-spin" />
+                            ) : (
+                              <Copy className="size-3" />
+                            )}
+                            Copy
+                          </button>
+                          {canModify && (
+                            <button
+                              type="button"
+                              onClick={handlePaste}
+                              disabled={isPasting}
+                              className={HEADER_ACTION_CLASS}
+                            >
+                              {isPasting ? (
+                                <Loader2 className="size-3 animate-spin" />
+                              ) : (
+                                <ClipboardPaste className="size-3" />
+                              )}
+                              Paste
+                            </button>
+                          )}
+                        </div>
                       )}
                       {space && (
                         <button
@@ -931,7 +1203,7 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
                         </button>
                       )}
                       <div className="flex items-center">
-                        {(content || space) && (
+                        {hasMenuItems && (
                           <div className={`flex items-center gap-3 overflow-hidden transition-all duration-200 ease-out ${menuOpen ? "max-w-48 mr-1 opacity-100" : "pointer-events-none max-w-0 opacity-0"}`}>
                             {content && contentIsMarkdown && (
                               <button
@@ -940,15 +1212,6 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
                                 className="mr-1 cursor-pointer whitespace-nowrap text-[10px] uppercase tracking-wider text-muted-foreground transition-colors hover:text-foreground"
                               >
                                 Preview
-                              </button>
-                            )}
-                            {content && (
-                              <button
-                                type="button"
-                                onClick={() => { handleCopy(); setMenuOpen(false); }}
-                                className="mr-1 cursor-pointer whitespace-nowrap text-[10px] uppercase tracking-wider text-muted-foreground transition-colors hover:text-foreground"
-                              >
-                                Copy
                               </button>
                             )}
                             {space && (
@@ -967,14 +1230,44 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
                         <button
                           type="button"
                           onClick={() => setMenuOpen((v) => !v)}
-                          disabled={!content && !space}
-                          className={`flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-surface-container-high hover:text-foreground ${!content && !space ? "invisible" : ""}`}
+                          disabled={!hasMenuItems}
+                          aria-label="More actions"
+                          className={`flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-surface-container-high hover:text-foreground ${!hasMenuItems ? "invisible" : ""}`}
                         >
                           <EllipsisVertical className="size-3.5" />
                         </button>
                       </div>
                     </div>
                   </div>
+                  <AnimatePresence initial={false}>
+                    {incomingContent !== null && (
+                      <motion.div
+                        key="incoming"
+                        variants={fadeUp}
+                        initial="hidden"
+                        animate="visible"
+                        exit="exit"
+                        transition={baseTransition}
+                        className="flex items-center gap-1.5 rounded-md bg-warning/10 py-1.5 pl-3 pr-1.5"
+                      >
+                        <p className="min-w-0 flex-1 truncate text-xs">Newer clip available</p>
+                        <button
+                          type="button"
+                          onClick={handleLoadIncoming}
+                          className="flex h-7 shrink-0 cursor-pointer items-center rounded-sm bg-surface-container-high px-2.5 dark:bg-surface-bright text-[10px] font-medium uppercase tracking-widest text-foreground transition-opacity hover:opacity-80"
+                        >
+                          Load
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleKeepMine}
+                          className="flex h-7 shrink-0 cursor-pointer items-center rounded-sm bg-surface-container-high px-2.5 dark:bg-surface-bright text-[10px] font-medium uppercase tracking-widest text-foreground transition-opacity hover:opacity-80"
+                        >
+                          Keep mine
+                        </button>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                   <AnimatePresence mode="wait" initial={false}>
                     {!canModify && !isNewSpace && contentIsMarkdown ? (
                       <motion.div
@@ -986,9 +1279,14 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
                         transition={{ duration: DURATION.base, ease: EASE_OUT }}
                         className="flex-1 min-h-32 md:min-h-48 max-h-[35dvh] md:max-h-[60dvh] overflow-y-auto"
                       >
-                        <Suspense fallback={<Skeleton className="size-full" />}>
-                          <MarkdownRenderer content={content} />
-                        </Suspense>
+                        <div
+                          key={wash?.id ?? 0}
+                          className={wash && !reduceMotion ? "animate-wash rounded-sm" : undefined}
+                        >
+                          <Suspense fallback={<Skeleton className="size-full" />}>
+                            <MarkdownRenderer content={content} />
+                          </Suspense>
+                        </div>
                       </motion.div>
                     ) : (
                       <motion.div
@@ -1000,14 +1298,28 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
                         transition={{ duration: DURATION.base, ease: EASE_OUT }}
                         className="flex-1"
                       >
-                        <Textarea
-                          ref={textareaRef}
-                          className="min-h-32 md:min-h-48 max-h-[35dvh] md:max-h-[60dvh] resize-none border-0 bg-transparent p-0 font-heading text-base md:text-sm shadow-none field-sizing-content overflow-y-auto break-all placeholder:text-muted-foreground focus-visible:ring-0"
-                          placeholder="Start typing here..."
-                          value={content}
-                          onChange={(e) => canModify && setContent(e.target.value)}
-                          readOnly={!canModify}
-                        />
+                        <div className="relative">
+                          {wash && !reduceMotion && (
+                            <ChangeWash
+                              key={wash.id}
+                              lines={wash.lines}
+                              textareaRef={textareaRef}
+                              className="break-all font-heading text-base md:text-sm"
+                            />
+                          )}
+                          <Textarea
+                            ref={textareaRef}
+                            className="relative min-h-32 md:min-h-48 max-h-[35dvh] md:max-h-[60dvh] resize-none border-0 bg-transparent p-0 font-heading text-base md:text-sm shadow-none field-sizing-content overflow-y-auto break-all placeholder:text-muted-foreground focus-visible:ring-0"
+                            placeholder="Start typing here..."
+                            value={content}
+                            onChange={(e) => {
+                              if (!canModify) return;
+                              setContent(e.target.value);
+                              if (wash) setWash(null);
+                            }}
+                            readOnly={!canModify}
+                          />
+                        </div>
                       </motion.div>
                     )}
                   </AnimatePresence>
@@ -1020,14 +1332,14 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
                     ) : (
                       <DetectedLinks content={content} />
                     )}
-                    <div className="relative shrink-0">
+                    <div ref={setSaveButtonElement} className="relative shrink-0">
                       {!canModify && !isNewSpace && (
                         <motion.div
                           variants={fadeIn}
                           initial="hidden"
                           animate="visible"
                           transition={{ duration: DURATION.base }}
-                          className="pointer-events-auto absolute -inset-px z-10 flex items-center justify-center gap-1.5 rounded-sm bg-surface-container-low/90"
+                          className="pointer-events-auto absolute -inset-px z-10 flex items-center justify-center gap-1.5 rounded-sm bg-surface-container/90"
                         >
                           <Lock className="size-3 text-muted-foreground" />
                           {canClaim ? (
@@ -1110,7 +1422,7 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
                         animate="visible"
                         exit="exit"
                         transition={{ duration: DURATION.base }}
-                        className="pointer-events-auto absolute -inset-px z-30 flex flex-row items-center justify-center gap-1.5 rounded-lg bg-surface-container-low/85 backdrop-blur-md p-4"
+                        className="pointer-events-auto absolute -inset-px z-30 flex flex-row items-center justify-center gap-1.5 rounded-lg bg-surface-container/85 backdrop-blur-md md:bg-surface-container-low/85 p-4"
                       >
                         <Lock className="size-3.5 text-muted-foreground" />
                         {canClaim ? (
@@ -1197,6 +1509,18 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
           </motion.div>
         )}
       </AnimatePresence>
+
+      {!showSkeleton && !requiresPassword && (Boolean(space) || isNewSpace) && (
+        <ClipboardBar
+          canCopy={canCopy}
+          isCopying={isCopyingImage}
+          showPaste={canModify}
+          isPasting={isPasting}
+          onCopy={handleCopy}
+          onPaste={handlePaste}
+          avoidElement={canModify ? saveButtonElement : null}
+        />
+      )}
 
       <SpacePasswordDialog
         open={requiresPassword}
