@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import {
+  motion,
+  useMotionValue,
+  useReducedMotion,
+  useSpring,
+  useTransform,
+} from "motion/react";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { ChevronLeft, ChevronRight, Download, ExternalLink, Loader2, X } from "lucide-react";
 import { Dialog, DialogOverlay, DialogPortal } from "@/components/ui/dialog";
@@ -18,6 +25,107 @@ interface ImageLightboxProps<T extends LightboxImage> {
   onOpenIdChange: (id: string | null) => void;
   onDownload: (image: T) => void;
   downloadingId: string | null;
+}
+
+const REST_TILT = { x: -4, y: 8 };
+const MAX_DRAG_TILT = 20;
+const MAX_HOVER_TILT = 10;
+const TILT_SPRING = { stiffness: 160, damping: 18, mass: 0.6 };
+
+function TiltImage({
+  src,
+  alt,
+  loaded,
+  onLoad,
+}: {
+  src: string;
+  alt: string;
+  loaded: boolean;
+  onLoad: () => void;
+}) {
+  const reduceMotion = useReducedMotion();
+  const rest = reduceMotion ? { x: 0, y: 0 } : REST_TILT;
+  const targetX = useMotionValue(rest.x);
+  const targetY = useMotionValue(rest.y);
+  const rotateX = useSpring(targetX, TILT_SPRING);
+  const rotateY = useSpring(targetY, TILT_SPRING);
+  const glare = useTransform(
+    [rotateX, rotateY],
+    ([x, y]: number[]) =>
+      `radial-gradient(circle at ${50 - y * 2.5}% ${50 + x * 2.5}%, rgba(255,255,255,0.16), rgba(255,255,255,0) 60%)`
+  );
+  const surfaceRef = useRef<HTMLDivElement>(null);
+  const draggingRef = useRef(false);
+
+  function tiltToward(clientX: number, clientY: number, max: number) {
+    const el = surfaceRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const clamp = (v: number) => Math.max(-1, Math.min(1, v));
+    const nx = clamp((clientX - rect.left - rect.width / 2) / (rect.width / 2));
+    const ny = clamp((clientY - rect.top - rect.height / 2) / (rect.height / 2));
+    targetY.set(nx * max);
+    targetX.set(-ny * max);
+  }
+
+  function reset() {
+    targetX.set(rest.x);
+    targetY.set(rest.y);
+  }
+
+  function handlePointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    if (reduceMotion) return;
+    draggingRef.current = true;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    tiltToward(e.clientX, e.clientY, MAX_DRAG_TILT);
+  }
+
+  function handlePointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    if (reduceMotion) return;
+    if (draggingRef.current) {
+      tiltToward(e.clientX, e.clientY, MAX_DRAG_TILT);
+    } else if (e.pointerType === "mouse") {
+      tiltToward(e.clientX, e.clientY, MAX_HOVER_TILT);
+    }
+  }
+
+  function handlePointerEnd() {
+    draggingRef.current = false;
+    reset();
+  }
+
+  return (
+    <div className="relative flex items-center justify-center [perspective:1200px]">
+      {!loaded && <Skeleton className="absolute size-48 rounded-lg" />}
+      <motion.div
+        ref={surfaceRef}
+        style={{ rotateX, rotateY }}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerEnd}
+        onPointerCancel={handlePointerEnd}
+        onPointerLeave={(e) => {
+          if (!draggingRef.current && e.pointerType === "mouse") reset();
+        }}
+        className={`relative touch-none select-none overflow-hidden rounded-lg shadow-[0px_40px_80px_rgba(0,0,0,0.55)] ring-1 ring-white/10 transition-opacity duration-200 ${reduceMotion ? "" : "cursor-grab active:cursor-grabbing"} ${loaded ? "opacity-100" : "opacity-0"}`}
+      >
+        <img
+          src={src}
+          alt={alt}
+          draggable={false}
+          onLoad={onLoad}
+          className="block max-h-[calc(100dvh-10rem)] max-w-[calc(100vw-3rem)] object-contain md:max-w-[calc(100vw-10rem)]"
+        />
+        {!reduceMotion && (
+          <motion.div
+            aria-hidden
+            style={{ background: glare }}
+            className="pointer-events-none absolute inset-0"
+          />
+        )}
+      </motion.div>
+    </div>
+  );
 }
 
 const controlClass =
@@ -91,18 +199,13 @@ export function ImageLightbox<T extends LightboxImage>({
                 }}
               >
                 {image.signed_url ? (
-                  <>
-                    {loadedId !== image.id && (
-                      <Skeleton className="absolute size-48 rounded-lg" />
-                    )}
-                    <img
-                      key={image.id}
-                      src={image.signed_url}
-                      alt={image.filename}
-                      onLoad={() => setLoadedId(image.id)}
-                      className={`max-h-full max-w-full rounded-sm object-contain shadow-[0px_24px_48px_rgba(0,0,0,0.4)] transition-opacity duration-200 ${loadedId === image.id ? "opacity-100" : "opacity-0"}`}
-                    />
-                  </>
+                  <TiltImage
+                    key={image.id}
+                    src={image.signed_url}
+                    alt={image.filename}
+                    loaded={loadedId === image.id}
+                    onLoad={() => setLoadedId(image.id)}
+                  />
                 ) : (
                   <p className="text-sm text-white/70">Image link unavailable</p>
                 )}
