@@ -12,6 +12,7 @@ import { fileItemVariants, baseTransition, fadeIn, scaleReveal, screenFade } fro
 import { SIGNED_URL_TTL_SECONDS } from "@/lib/constants";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AudioPlayer } from "@/components/space/audio-player";
+import { ImageLightbox } from "@/components/space/image-lightbox";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -398,6 +399,20 @@ export function FileList({
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [viewerId, setViewerId] = useState<string | null>(null);
+
+  const viewableImages = useMemo(
+    () => (remoteFiles ?? []).filter((f) => isImageFile(f.mime_type) && f.signed_url),
+    [remoteFiles]
+  );
+
+  function handleOpen(file: FileRecord) {
+    if (isImageFile(file.mime_type) && file.signed_url) {
+      setViewerId(file.id);
+      return;
+    }
+    handleOpenRemote(file);
+  }
 
   async function handleShare(file: FileRecord) {
     try {
@@ -493,6 +508,7 @@ export function FileList({
   }
 
   return (
+    <>
     <AnimatePresence mode="wait" initial={false}>
       {viewMode === "list" ? (
         <motion.div
@@ -596,7 +612,7 @@ export function FileList({
                       </p>
                     </div>
                     <div className={`transition-opacity ${isDeleting ? "pointer-events-none opacity-0" : "opacity-100 md:opacity-0 md:group-hover:opacity-100"}`}>
-                      <FileActionsMenu file={file} canDelete={canDelete} willEmptySpace={willEmptySpace} onOpen={handleOpenRemote} onDownload={handleDownload} onShare={handleShare} onDelete={handleDeleteRemote} isDeleting={deletingId === file.id} isDownloading={downloadingId === file.id} isCopied={copiedId === file.id} />
+                      <FileActionsMenu file={file} canDelete={canDelete} willEmptySpace={willEmptySpace} onOpen={handleOpen} onDownload={handleDownload} onShare={handleShare} onDelete={handleDeleteRemote} isDeleting={deletingId === file.id} isDownloading={downloadingId === file.id} isCopied={copiedId === file.id} />
                     </div>
                   </div>
                   {isAudio && file.signed_url && (
@@ -788,7 +804,7 @@ export function FileList({
                         {formatDistanceToNow(new Date(file.created_at), { addSuffix: true })}
                       </p>
                       <div className="absolute top-2 right-2" onClick={(e) => e.stopPropagation()}>
-                        <FileActionsMenu file={file} canDelete={canDelete} willEmptySpace={willEmptySpace} onOpen={handleOpenRemote} onDownload={handleDownload} onShare={handleShare} onDelete={handleDeleteRemote} isDeleting={deletingId === file.id} isDownloading={downloadingId === file.id} isCopied={copiedId === file.id} />
+                        <FileActionsMenu file={file} canDelete={canDelete} willEmptySpace={willEmptySpace} onOpen={handleOpen} onDownload={handleDownload} onShare={handleShare} onDelete={handleDeleteRemote} isDeleting={deletingId === file.id} isDownloading={downloadingId === file.id} isCopied={copiedId === file.id} />
                       </div>
                     </div>
                   </motion.div>
@@ -818,7 +834,7 @@ export function FileList({
                   )}
                   <div
                     className={`relative aspect-4/3 overflow-hidden ${isDeleting ? "pointer-events-none" : "cursor-pointer"}`}
-                    onClick={() => !isDeleting && handleOpenRemote(file)}
+                    onClick={() => !isDeleting && handleOpen(file)}
                   >
                     {isImage && file.signed_url ? (
                       <FadeInImage
@@ -856,7 +872,7 @@ export function FileList({
                       })}
                     </p>
                     <div className="absolute top-2 right-2" onClick={(e) => e.stopPropagation()}>
-                      <FileActionsMenu file={file} canDelete={canDelete} willEmptySpace={willEmptySpace} onOpen={handleOpenRemote} onDownload={handleDownload} onShare={handleShare} onDelete={handleDeleteRemote} isDeleting={deletingId === file.id} isDownloading={downloadingId === file.id} isCopied={copiedId === file.id} />
+                      <FileActionsMenu file={file} canDelete={canDelete} willEmptySpace={willEmptySpace} onOpen={handleOpen} onDownload={handleDownload} onShare={handleShare} onDelete={handleDeleteRemote} isDeleting={deletingId === file.id} isDownloading={downloadingId === file.id} isCopied={copiedId === file.id} />
                     </div>
                   </div>
                 </motion.div>
@@ -866,5 +882,13 @@ export function FileList({
         </motion.div>
       )}
     </AnimatePresence>
+    <ImageLightbox
+      images={viewableImages}
+      openId={viewerId}
+      onOpenIdChange={setViewerId}
+      onDownload={handleDownload}
+      downloadingId={downloadingId}
+    />
+    </>
   );
 }
