@@ -32,7 +32,7 @@ function useCountdown(expiresAt?: string) {
 }
 import { useRouter } from "next/navigation";
 import NextLink from "next/link";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   useSpace,
   useCreateSpace,
@@ -41,9 +41,12 @@ import {
   useDeleteSpace,
   useUnlockSpace,
   useSetSpaceVisibility,
+  filesQueryKey,
   isAccessLost,
   type SpaceError,
 } from "@/hooks/use-space";
+import { filesQueryOptions, useSpaceFileList } from "@/hooks/use-file-list";
+import { withThumbnails } from "@/lib/thumbnails";
 import { getClaimForSpace, removeAnonClaim } from "@/lib/anon-claims";
 import { useBatchFileUpload, uploadFilesToStorage } from "@/hooks/use-file-upload";
 import { friendlyUploadError } from "@/lib/upload-errors";
@@ -239,16 +242,8 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
   const unlockSpace = useUnlockSpace(name);
   const setVisibility = useSetSpaceVisibility(name);
   const batchUpload = useBatchFileUpload();
-  const { data: remoteFiles } = useQuery({
-    queryKey: ["files", space?.name ?? name],
-    queryFn: async () => {
-      const res = await fetch(`/api/spaces/${space?.name ?? name}/files`);
-      if (!res.ok) return [];
-      return res.json() as Promise<
-        { id: string; mime_type: string; signed_url: string | null }[]
-      >;
-    },
-    enabled: Boolean(space),
+  const { data: remoteFiles } = useSpaceFileList(name, {
+    enabled: !is404 && !requiresPassword,
   });
   const firstImageUrl =
     remoteFiles?.find(
@@ -344,7 +339,7 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
 
   useEffect(() => {
     if (is404) {
-      queryClient.removeQueries({ queryKey: ["files", name] });
+      queryClient.removeQueries({ queryKey: filesQueryKey(name) });
     }
   }, [is404, name, queryClient]);
 
@@ -789,7 +784,7 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
             const supabase = createClient();
             const { error: removeError } = await supabase.storage
               .from("space-files")
-              .remove(uploadedPaths);
+              .remove(withThumbnails(uploadedPaths));
             if (removeError) {
               console.error("Failed to roll back uploads", removeError);
             }
@@ -800,7 +795,10 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
         queryClient.setQueryData(["space", name], created);
 
         if (pendingFiles.length > 0) {
-          await queryClient.invalidateQueries({ queryKey: ["files", created.name] });
+          await queryClient.prefetchQuery({
+            ...filesQueryOptions(queryClient, created.name),
+            staleTime: 0,
+          });
           await reconcilePendingFiles(failedFileErrors);
         }
       } else {
@@ -827,7 +825,7 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
             if (!r.success && r.error) failedFileErrors.set(r.id, r.error);
           }
 
-          await queryClient.invalidateQueries({ queryKey: ["files", savedSpace.name] });
+          await queryClient.invalidateQueries({ queryKey: filesQueryKey(savedSpace.name) });
           await reconcilePendingFiles(failedFileErrors);
           batchUpload.resetProgress();
         }
@@ -951,7 +949,7 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
     try {
       await deleteSpace.mutateAsync(space.name);
       queryClient.removeQueries({ queryKey: ["space", name] });
-      queryClient.removeQueries({ queryKey: ["files", space.name] });
+      queryClient.removeQueries({ queryKey: filesQueryKey(space.name) });
       toast.success("Space deleted");
       setConfirmEmptyDelete(false);
       router.push("/");

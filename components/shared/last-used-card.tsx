@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
 import { formatDistanceToNowStrict } from "date-fns";
 import { toast } from "sonner";
 import {
@@ -19,6 +18,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/components/auth-provider";
 import { useSpace, useUpdateSpace, type SpaceError } from "@/hooks/use-space";
+import { useSpaceFileList } from "@/hooks/use-file-list";
 import { useLastSpaceName, useLastSpaceStore } from "@/stores/last-space-store";
 import { useIsMobile } from "@/hooks/use-is-mobile";
 import {
@@ -31,7 +31,6 @@ import {
   IMAGE_MIME_TYPES,
   LAST_SPACE_HTML_CLASS,
   MAX_CONTENT_LENGTH,
-  SIGNED_URL_TTL_SECONDS,
 } from "@/lib/constants";
 
 const PREVIEW_LINE_HEIGHT_PX = 22;
@@ -39,13 +38,6 @@ const PREVIEW_LINES = 3;
 const PREVIEW_TEXT_LIMIT = 600;
 const MAX_PREVIEW_IMAGES = 3;
 const MAX_PREVIEW_FILE_NAMES = 4;
-
-interface PreviewFile {
-  id: string;
-  filename: string;
-  mime_type: string;
-  signed_url: string | null;
-}
 
 const ACTION_CLASS =
   "flex h-8 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-sm bg-surface-container-high text-[10px] dark:bg-surface-bright font-medium uppercase tracking-widest text-foreground transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-40";
@@ -102,18 +94,8 @@ export function LastUsedCard() {
   const hasRoomForFiles =
     Boolean(space?.file_count) && (!text || (textLines > 0 && textLines < PREVIEW_LINES));
 
-  const { data: files, isLoading: filesLoading } = useQuery({
-    queryKey: ["files", name],
-    queryFn: async () => {
-      const res = await fetch(`/api/spaces/${name}/files`);
-      if (!res.ok) {
-        const errorData = await res.json();
-        throw new Error(errorData.error ?? "Failed to load files");
-      }
-      return res.json() as Promise<PreviewFile[]>;
-    },
+  const { data: files, isLoading: filesLoading } = useSpaceFileList(name ?? "", {
     enabled: Boolean(name) && hasRoomForFiles,
-    staleTime: (SIGNED_URL_TTL_SECONDS - 600) * 1000,
   });
 
   useEffect(() => {
@@ -278,7 +260,7 @@ export function LastUsedCard() {
                           className="relative aspect-square overflow-hidden rounded-md bg-surface-container-high"
                         >
                           <Image
-                            src={file.signed_url ?? ""}
+                            src={file.thumbnail_url ?? file.signed_url ?? ""}
                             alt=""
                             fill
                             sizes="160px"

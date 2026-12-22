@@ -27,7 +27,6 @@ interface ImageLightboxProps<T extends LightboxImage> {
   downloadingId: string | null;
 }
 
-const REST_TILT = { x: -4, y: 8 };
 const MAX_DRAG_TILT = 20;
 const MAX_HOVER_TILT = 10;
 const TILT_SPRING = { stiffness: 160, damping: 18, mass: 0.6 };
@@ -44,15 +43,17 @@ function TiltImage({
   onLoad: () => void;
 }) {
   const reduceMotion = useReducedMotion();
-  const rest = reduceMotion ? { x: 0, y: 0 } : REST_TILT;
-  const targetX = useMotionValue(rest.x);
-  const targetY = useMotionValue(rest.y);
+  const targetX = useMotionValue(0);
+  const targetY = useMotionValue(0);
   const rotateX = useSpring(targetX, TILT_SPRING);
   const rotateY = useSpring(targetY, TILT_SPRING);
   const glare = useTransform(
     [rotateX, rotateY],
     ([x, y]: number[]) =>
       `radial-gradient(circle at ${50 - y * 2.5}% ${50 + x * 2.5}%, rgba(255,255,255,0.16), rgba(255,255,255,0) 60%)`
+  );
+  const glareOpacity = useTransform([rotateX, rotateY], ([x, y]: number[]) =>
+    Math.min(1, Math.hypot(x, y) / MAX_HOVER_TILT)
   );
   const surfaceRef = useRef<HTMLDivElement>(null);
   const draggingRef = useRef(false);
@@ -69,8 +70,8 @@ function TiltImage({
   }
 
   function reset() {
-    targetX.set(rest.x);
-    targetY.set(rest.y);
+    targetX.set(0);
+    targetY.set(0);
   }
 
   function handlePointerDown(e: React.PointerEvent<HTMLDivElement>) {
@@ -119,7 +120,7 @@ function TiltImage({
         {!reduceMotion && (
           <motion.div
             aria-hidden
-            style={{ background: glare }}
+            style={{ background: glare, opacity: glareOpacity }}
             className="pointer-events-none absolute inset-0"
           />
         )}
@@ -171,10 +172,10 @@ export function ImageLightbox<T extends LightboxImage>({
   return (
     <Dialog open={Boolean(current)} onOpenChange={(open) => !open && onOpenIdChange(null)}>
       <DialogPortal>
-        <DialogOverlay className="bg-black/85 supports-backdrop-filter:backdrop-blur-sm" />
+        <DialogOverlay className="bg-black/85 duration-150 supports-backdrop-filter:backdrop-blur-sm" />
         <DialogPrimitive.Popup
           onKeyDown={handleKeyDown}
-          className="fixed inset-0 z-50 flex flex-col outline-none duration-150 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95"
+          className="fixed inset-0 z-50 flex flex-col outline-none duration-150 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fill-mode-forwards data-closed:fade-out-0 data-closed:zoom-out-95"
         >
           {image && (
             <>

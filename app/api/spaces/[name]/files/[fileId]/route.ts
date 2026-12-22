@@ -3,6 +3,8 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isAdmin } from "@/lib/admin";
 import { hasSpaceAccess, SPACE_SECURITY_COLUMNS } from "@/lib/space-authz";
+import { isInSpaceFolder, removeObjects } from "@/lib/space-files";
+import { withThumbnails } from "@/lib/thumbnails";
 
 export async function DELETE(
   _request: Request,
@@ -62,14 +64,8 @@ export async function DELETE(
     return NextResponse.json({ error: "Failed to delete file" }, { status: 500 });
   }
 
-  const { error: removeError } = await admin.storage
-    .from("space-files")
-    .remove([file.storage_path]);
-  if (removeError) {
-    console.error("storage.remove failed (file DELETE)", {
-      path: file.storage_path,
-      removeError,
-    });
+  if (isInSpaceFolder(space.name, file.storage_path)) {
+    await removeObjects(admin, withThumbnails([file.storage_path]), "file DELETE");
   }
 
   return NextResponse.json({ deleted: true });

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isAdmin } from "@/lib/admin";
+import { removeSpaceStorage } from "@/lib/space-files";
 
 export async function POST() {
   const supabase = await createClient();
@@ -27,20 +28,7 @@ export async function POST() {
 
   const expiredIds = expired.map((s) => s.id);
 
-  const { data: files } = await admin
-    .from("files")
-    .select("storage_path")
-    .in("space_id", expiredIds);
-
-  if (files?.length) {
-    const paths = files.map((f) => f.storage_path);
-    const { error: removeError } = await admin.storage
-      .from("space-files")
-      .remove(paths);
-    if (removeError) {
-      console.error("storage.remove failed (purge expired)", { paths, removeError });
-    }
-  }
+  await removeSpaceStorage(admin, expiredIds, "purge expired");
 
   const { error } = await admin.from("spaces").delete().in("id", expiredIds);
 

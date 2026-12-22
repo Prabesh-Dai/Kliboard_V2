@@ -4,11 +4,13 @@ import { useState, useCallback } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createClient } from "@/lib/supabase/client";
 import { friendlyUploadError } from "@/lib/upload-errors";
-import { isAccessLost, toSpaceError } from "@/hooks/use-space";
+import { filesQueryKey, isAccessLost, toSpaceError } from "@/hooks/use-space";
+import { makeThumbnail, thumbnailPath, withThumbnails } from "@/lib/thumbnails";
 
 const MAX_CONCURRENT = 3;
 const UPLOAD_TIMEOUT_MS = 60_000;
 const METADATA_TIMEOUT_MS = 30_000;
+const THUMBNAIL_TIMEOUT_MS = 20_000;
 
 export interface UploadItem {
   id: string;
@@ -56,6 +58,24 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   });
 }
 
+async function uploadThumbnail(
+  supabase: ReturnType<typeof createClient>,
+  storagePath: string,
+  file: File
+) {
+  try {
+    const thumbnail = await makeThumbnail(file);
+    if (!thumbnail) return;
+    const { error } = await withTimeout(
+      supabase.storage.from("space-files").upload(thumbnailPath(storagePath), thumbnail),
+      THUMBNAIL_TIMEOUT_MS
+    );
+    if (error) console.warn("Thumbnail upload failed", error);
+  } catch (err) {
+    console.warn("Thumbnail upload failed", err);
+  }
+}
+
 export async function uploadFilesToStorage(
   items: UploadItem[],
   spaceName: string,
@@ -91,6 +111,7 @@ export async function uploadFilesToStorage(
         error: friendlyUploadError(uploadError),
       });
     } else {
+      await uploadThumbnail(supabase, path, file);
       results.push({
         id,
         filename: file.name,
@@ -153,6 +174,8 @@ export function useBatchFileUpload() {
           return;
         }
 
+        await uploadThumbnail(supabase, path, file);
+
         try {
           const res = await fetch(`/api/spaces/${spaceName}/files`, {
             method: "POST",
@@ -184,7 +207,7 @@ export function useBatchFileUpload() {
             });
             const { error: removeError } = await supabase.storage
               .from("space-files")
-              .remove([path]);
+              .remove(withThumbnails([path]));
             if (removeError) {
               console.error("Failed to roll back orphaned upload", removeError);
             }
@@ -200,7 +223,7 @@ export function useBatchFileUpload() {
           });
           const { error: removeError } = await supabase.storage
             .from("space-files")
-            .remove([path]);
+            .remove(withThumbnails([path]));
           if (removeError) {
             console.error("Failed to roll back orphaned upload", removeError);
           }
@@ -239,7 +262,7 @@ export function useBatchFileUpload() {
     },
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({
-        queryKey: ["files", variables.spaceName],
+        queryKey: filesQueryKey(variables.spaceName),
       });
     },
   });

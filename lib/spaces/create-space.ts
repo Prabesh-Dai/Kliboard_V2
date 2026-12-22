@@ -11,6 +11,8 @@ import {
   MAX_SPACE_STORAGE_BYTES,
   PRIVATE_SPACES_UNAVAILABLE,
 } from "@/lib/constants";
+import { isInSpaceFolder, removeObjects, removeSpaceStorage } from "@/lib/space-files";
+import { withThumbnails } from "@/lib/thumbnails";
 import type { CreateSpaceInput } from "@/lib/schemas/space.schema";
 import type { Database } from "@/lib/types/database.types";
 
@@ -29,10 +31,7 @@ const NAME_TAKEN: CreateSpaceResult = {
 };
 
 async function removeStorage(paths: string[]) {
-  if (!paths.length) return;
-  const admin = createAdminClient();
-  const { error } = await admin.storage.from("space-files").remove(paths);
-  if (error) console.error("storage.remove failed", { paths, error });
+  await removeObjects(createAdminClient(), withThumbnails(paths), "create space");
 }
 
 async function insertFiles(spaceId: string, files: FileMetadata) {
@@ -69,6 +68,12 @@ export async function createSpaceRecord(
   ip: string
 ): Promise<CreateSpaceResult> {
   const { name, content, duration, files, is_private, password } = input;
+  const normalizedName = name.toLowerCase();
+
+  if (files?.some((f) => !isInSpaceFolder(normalizedName, f.storage_path))) {
+    return { ok: false, status: 400, error: "Invalid file path" };
+  }
+
   const supabase = await createClient();
 
   const {
@@ -121,7 +126,6 @@ export async function createSpaceRecord(
   const claimTokenHash = claimToken ? hashClaimToken(claimToken) : null;
 
   const expiresAt = addMinutes(new Date(), duration).toISOString();
-  const normalizedName = name.toLowerCase();
 
   const insertPayload = {
     name: normalizedName,
@@ -156,14 +160,7 @@ export async function createSpaceRecord(
 
     if (!existing) return NAME_TAKEN;
 
-    const { data: oldFiles } = await admin
-      .from("files")
-      .select("storage_path")
-      .eq("space_id", existing.id);
-
-    if (oldFiles?.length) {
-      await removeStorage(oldFiles.map((f) => f.storage_path));
-    }
+    await removeSpaceStorage(admin, [existing.id], "replace expired space");
 
     const { error: deleteError } = await admin
       .from("spaces")

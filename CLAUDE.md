@@ -97,6 +97,13 @@ Treat this file as living documentation. When the user shares a notable rule, co
 - **No polling.** Space content refetches when the tab/app becomes visible again (at most every 10s, see `useSpace`) and via the manual Sync button; no `refetchInterval`. Never overwrite unsaved edits: show "Newer clip available" with Load / Keep mine
 - **Last-used card is phone only.** It shows on home below `md` and is hidden from `md` up (it looked wrong on desktop). The space is remembered per device in localStorage (`stores/last-space-store.ts`); a pre-paint script in `app/layout.tsx` sets `has-last-space` on `<html>` so the card's slot is reserved before hydration
 - **Android share target.** `app/share/route.ts` (POST) creates a public 1-hour space through `createSpaceRecord` (`lib/spaces/create-space.ts`, shared with `/api/spaces`) and redirects to `/share/saved/[name]`; names come from `lib/share-name.ts`
+- **Image thumbnails.** Uploads store a small copy at `<storage_path>.thumb`, made in the browser by `makeThumbnail` (`lib/thumbnails.ts`). Grids show `thumbnail_url` and fall back to the original. Every storage `remove` and the cron orphan sweep must wrap paths in `withThumbnails`
+- **File lists load through `hooks/use-file-list.ts`** (query key from `filesQueryKey`). It keeps signed URLs across refetches, because a new URL makes the browser download the file again
+- **File records are untrusted.** A file must live at `<space-name>/<one segment>`. Check `isInSpaceFolder` (`lib/space-files.ts`) when a file is added and again before signing or deleting it with the admin client. Anyone can upload into the bucket, so a thumbnail is only served if it was stored before its file record
+- **Only the server deletes attached files.** A restrictive storage policy (migration `00017`) blocks direct deletes of any object with a `files` record, thumbnails included. Client rollback can only remove uploads that never got attached
+- **The orphan sweep deletes whatever it can't match to a record.** It must read every `files` row (one query returns at most 1000) and skip the sweep if a read fails
+- **Functions run in `dub1`** (`vercel.json`), next to the Supabase database and Upstash primary in `eu-west-1`
+- **Exit animations need `data-closed:fill-mode-forwards`.** Without it the layer snaps back to full opacity until it unmounts (black flash on dialog close)
 - **Lazy deletion** as primary expiration strategy, Vercel Cron as backup
 - **File uploads** go directly from client to Supabase Storage (bypasses Vercel 4.5MB limit)
 - **Auth is optional.** All space CRUD works without login

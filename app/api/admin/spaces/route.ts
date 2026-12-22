@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isAdmin } from "@/lib/admin";
+import { removeSpaceStorage } from "@/lib/space-files";
 
 export async function GET(request: Request) {
   const supabase = await createClient();
@@ -85,23 +86,7 @@ export async function DELETE(request: Request) {
 
   const admin = createAdminClient();
 
-  const { data: files } = await admin
-    .from("files")
-    .select("storage_path")
-    .in("space_id", spaceIds);
-
-  if (files?.length) {
-    const paths = files.map((f) => f.storage_path);
-    const { error: removeError } = await admin.storage
-      .from("space-files")
-      .remove(paths);
-    if (removeError) {
-      console.error("storage.remove failed (admin bulk delete)", {
-        paths,
-        removeError,
-      });
-    }
-  }
+  await removeSpaceStorage(admin, spaceIds, "admin bulk delete");
 
   const { error } = await admin.from("spaces").delete().in("id", spaceIds);
 

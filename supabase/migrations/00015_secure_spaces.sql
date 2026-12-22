@@ -1,8 +1,11 @@
+-- Safe to re-run: parts of this reached the hosted database outside the migration history
 alter table public.spaces
+  drop constraint if exists private_requires_password,
   add constraint private_requires_password
   check (is_private = false or password_hash is not null);
 
 alter table public.spaces
+  drop constraint if exists private_requires_owner,
   add constraint private_requires_owner
   check (is_private = false or owner_id is not null);
 
@@ -13,6 +16,7 @@ drop policy if exists "Logged-in users can update unlocked spaces" on public.spa
 
 drop policy if exists "Files are viewable if space is accessible" on public.files;
 
+drop policy if exists "Files are viewable if space is public or owned" on public.files;
 create policy "Files are viewable if space is public or owned"
   on public.files for select
   using (
@@ -25,6 +29,7 @@ create policy "Files are viewable if space is public or owned"
 
 drop policy if exists "Logged-in users can add files to unlocked spaces" on public.files;
 
+drop policy if exists "Logged-in users can add files to unlocked public spaces" on public.files;
 create policy "Logged-in users can add files to unlocked public spaces"
   on public.files for insert
   with check (
@@ -39,6 +44,7 @@ create policy "Logged-in users can add files to unlocked public spaces"
 
 drop policy if exists "Logged-in users can delete files in unlocked spaces" on public.files;
 
+drop policy if exists "Logged-in users can delete files in unlocked public spaces" on public.files;
 create policy "Logged-in users can delete files in unlocked public spaces"
   on public.files for delete
   using (
@@ -53,6 +59,7 @@ create policy "Logged-in users can delete files in unlocked public spaces"
 
 drop policy if exists "Authenticated users can read space-files" on storage.objects;
 
+drop policy if exists "Read space-files for public or owned spaces" on storage.objects;
 create policy "Read space-files for public or owned spaces"
   on storage.objects for select
   using (
@@ -67,6 +74,7 @@ create policy "Read space-files for public or owned spaces"
 
 drop policy if exists "Authenticated users can delete their uploads" on storage.objects;
 
+drop policy if exists "Delete space-files outside others' private spaces" on storage.objects;
 create policy "Delete space-files outside others' private spaces"
   on storage.objects for delete
   using (

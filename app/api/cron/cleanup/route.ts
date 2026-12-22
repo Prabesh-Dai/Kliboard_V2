@@ -1,59 +1,67 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ORPHAN_GRACE_MS } from "@/lib/constants";
+import { removeObjects, removeSpaceStorage } from "@/lib/space-files";
+import { withThumbnails } from "@/lib/thumbnails";
 
-const STORAGE_PAGE_SIZE = 1000;
+const PAGE_SIZE = 1000;
+
+// One query returns at most PAGE_SIZE rows, and any record missed here gets its file deleted
+async function referencedPaths(supabase: ReturnType<typeof createAdminClient>) {
+  const paths: string[] = [];
+  let lastId: string | null = null;
+
+  while (true) {
+    let query = supabase.from("files").select("id, storage_path").order("id").limit(PAGE_SIZE);
+    if (lastId) query = query.gt("id", lastId);
+
+    const { data, error } = await query;
+    if (error) throw new Error(`Could not read file records: ${error.message}`);
+    if (!data.length) return new Set(withThumbnails(paths));
+
+    paths.push(...data.map((f) => f.storage_path));
+    lastId = data[data.length - 1].id;
+  }
+}
+
+async function listAll(supabase: ReturnType<typeof createAdminClient>, folder: string) {
+  const bucket = supabase.storage.from("space-files");
+  const entries = [];
+
+  while (true) {
+    const { data, error } = await bucket.list(folder, { limit: PAGE_SIZE, offset: entries.length });
+    if (error) {
+      console.error("storage.list failed (orphan sweep)", { folder, error });
+      return entries;
+    }
+    if (!data.length) return entries;
+    entries.push(...data);
+  }
+}
 
 async function sweepOrphans(supabase: ReturnType<typeof createAdminClient>) {
-  const { data: known } = await supabase.from("files").select("storage_path");
-  const referenced = new Set(known?.map((f) => f.storage_path) ?? []);
+  const referenced = await referencedPaths(supabase);
 
   const orphans: string[] = [];
   const cutoff = Date.now() - ORPHAN_GRACE_MS;
 
-  const { data: spaceDirs } = await supabase.storage
-    .from("space-files")
-    .list("", { limit: STORAGE_PAGE_SIZE });
-
-  for (const dir of spaceDirs ?? []) {
+  for (const dir of await listAll(supabase, "")) {
     if (!dir.name) continue;
 
-    let offset = 0;
-    while (true) {
-      const { data: entries, error } = await supabase.storage
-        .from("space-files")
-        .list(dir.name, { limit: STORAGE_PAGE_SIZE, offset });
-
-      if (error || !entries?.length) break;
-
-      for (const entry of entries) {
-        if (!entry.name) continue;
-        const path = `${dir.name}/${entry.name}`;
-        if (referenced.has(path)) continue;
-        const createdAt = entry.created_at
-          ? new Date(entry.created_at).getTime()
-          : Date.now();
-        if (createdAt < cutoff) {
-          orphans.push(path);
-        }
+    for (const entry of await listAll(supabase, dir.name)) {
+      if (!entry.name) continue;
+      const path = `${dir.name}/${entry.name}`;
+      if (referenced.has(path)) continue;
+      const createdAt = entry.created_at
+        ? new Date(entry.created_at).getTime()
+        : Date.now();
+      if (createdAt < cutoff) {
+        orphans.push(path);
       }
-
-      if (entries.length < STORAGE_PAGE_SIZE) break;
-      offset += STORAGE_PAGE_SIZE;
     }
   }
 
-  if (orphans.length) {
-    const { error: removeError } = await supabase.storage
-      .from("space-files")
-      .remove(orphans);
-    if (removeError) {
-      console.error("storage.remove failed (orphan sweep)", {
-        count: orphans.length,
-        removeError,
-      });
-    }
-  }
+  await removeObjects(supabase, orphans, "orphan sweep");
 
   return orphans.length;
 }
@@ -80,23 +88,7 @@ export async function GET(request: Request) {
   if (expired?.length) {
     const ids = expired.map((s) => s.id);
 
-    const { data: files } = await supabase
-      .from("files")
-      .select("storage_path")
-      .in("space_id", ids);
-
-    if (files?.length) {
-      const paths = files.map((f) => f.storage_path);
-      const { error: removeError } = await supabase.storage
-        .from("space-files")
-        .remove(paths);
-      if (removeError) {
-        console.error("storage.remove failed (cron expired)", {
-          paths,
-          removeError,
-        });
-      }
-    }
+    await removeSpaceStorage(supabase, ids, "cron expired");
 
     const { error: deleteError } = await supabase
       .from("spaces")
@@ -110,7 +102,13 @@ export async function GET(request: Request) {
     cleaned = ids.length;
   }
 
-  const orphans = await sweepOrphans(supabase);
+  let orphans: number;
+  try {
+    orphans = await sweepOrphans(supabase);
+  } catch (err) {
+    console.error("Orphan sweep skipped", err);
+    return NextResponse.json({ cleaned, error: "Orphan sweep skipped" }, { status: 500 });
+  }
 
   return NextResponse.json({ cleaned, orphans });
 }

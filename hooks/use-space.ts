@@ -40,6 +40,10 @@ export function isAccessLost(err: unknown): boolean {
   return Boolean((err as SpaceError | null)?.requiresPassword);
 }
 
+export function filesQueryKey(spaceName: string) {
+  return ["files", spaceName.toLowerCase()] as const;
+}
+
 async function fetchSpace(name: string): Promise<Space> {
   const res = await fetch(`/api/spaces/${name}`);
   if (!res.ok) throw await toSpaceError(res, "Couldn't load this space");
@@ -88,7 +92,7 @@ export function useUnlockSpace(name: string) {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["space", name] });
-      queryClient.invalidateQueries({ queryKey: ["files", name] });
+      queryClient.invalidateQueries({ queryKey: filesQueryKey(name) });
     },
   });
 }

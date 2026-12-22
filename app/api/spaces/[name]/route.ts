@@ -7,6 +7,7 @@ import { updateSpaceSchema } from "@/lib/schemas/space.schema";
 import { readRateLimiter, updateRateLimiter } from "@/lib/rate-limit";
 import { isAdmin } from "@/lib/admin";
 import { hasSpaceAccess } from "@/lib/space-authz";
+import { removeSpaceStorage } from "@/lib/space-files";
 import {
   isContentEncryptionConfigured,
   readableContent,
@@ -46,20 +47,7 @@ export async function GET(
   }
 
   if (new Date(space.expires_at) < new Date() && !userIsAdmin) {
-    const { data: files } = await admin
-      .from("files")
-      .select("storage_path")
-      .eq("space_id", space.id);
-
-    if (files?.length) {
-      const paths = files.map((f) => f.storage_path);
-      const { error: removeError } = await admin.storage
-        .from("space-files")
-        .remove(paths);
-      if (removeError) {
-        console.error("storage.remove failed (lazy delete)", { paths, removeError });
-      }
-    }
+    await removeSpaceStorage(admin, [space.id], "lazy delete");
 
     await admin.from("spaces").delete().eq("id", space.id);
     return NextResponse.json({ error: "Space expired" }, { status: 404 });
@@ -245,20 +233,7 @@ export async function DELETE(
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const { data: files } = await admin
-    .from("files")
-    .select("storage_path")
-    .eq("space_id", space.id);
-
-  if (files?.length) {
-    const paths = files.map((f) => f.storage_path);
-    const { error: removeError } = await admin.storage
-      .from("space-files")
-      .remove(paths);
-    if (removeError) {
-      console.error("storage.remove failed (DELETE space)", { paths, removeError });
-    }
-  }
+  await removeSpaceStorage(admin, [space.id], "DELETE space");
 
   const { error } = await admin
     .from("spaces")

@@ -3,13 +3,13 @@
 import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import { AnimatePresence, motion } from "motion/react";
-import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { formatDistanceToNow } from "date-fns";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSpaceFiles } from "@/hooks/use-file-upload";
+import { filesQueryKey } from "@/hooks/use-space";
+import { useSpaceFileList, type FileRecord } from "@/hooks/use-file-list";
 import { fileItemVariants, baseTransition, fadeIn, scaleReveal, screenFade } from "@/lib/animations";
-import { SIGNED_URL_TTL_SECONDS } from "@/lib/constants";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AudioPlayer } from "@/components/space/audio-player";
 import { ImageLightbox } from "@/components/space/image-lightbox";
@@ -52,16 +52,6 @@ export interface PendingFile {
   previewUrl: string;
   exiting?: boolean;
   error?: string;
-}
-
-interface FileRecord {
-  id: string;
-  filename: string;
-  storage_path: string;
-  mime_type: string;
-  size_bytes: number;
-  created_at: string;
-  signed_url: string | null;
 }
 
 interface FileListProps {
@@ -359,19 +349,8 @@ export function FileList({
   const { deleteFile } = useSpaceFiles(spaceName);
   const queryClient = useQueryClient();
 
-  const { data: remoteFiles, isLoading } = useQuery({
-    queryKey: ["files", spaceName],
-    queryFn: async () => {
-      const res = await fetch(`/api/spaces/${spaceName}/files`);
-      if (!res.ok) {
-        const errorData = await res.json();
-        throw new Error(errorData.error ?? "Failed to load files");
-      }
-      return res.json() as Promise<FileRecord[]>;
-    },
-    enabled: Boolean(spaceName),
-    staleTime: (SIGNED_URL_TTL_SECONDS - 600) * 1000,
-    refetchOnWindowFocus: true,
+  const { data: remoteFiles, isLoading } = useSpaceFileList(spaceName, {
+    enabled: Boolean(spaceExists),
   });
 
   const items: UnifiedItem[] = useMemo(() => {
@@ -451,7 +430,7 @@ export function FileList({
         await onLastItemDeleted();
       } else {
         toast.success(`${file.filename} deleted`);
-        await queryClient.invalidateQueries({ queryKey: ["files", spaceName] });
+        await queryClient.invalidateQueries({ queryKey: filesQueryKey(spaceName) });
       }
       setDeletingId(null);
     } catch (err) {
@@ -838,7 +817,7 @@ export function FileList({
                   >
                     {isImage && file.signed_url ? (
                       <FadeInImage
-                        src={file.signed_url}
+                        src={file.thumbnail_url ?? file.signed_url}
                         alt={file.filename}
                         fill
                         sizes="(max-width: 640px) 33vw, (max-width: 1024px) 25vw, 20vw"

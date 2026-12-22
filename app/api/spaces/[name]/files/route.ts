@@ -6,13 +6,18 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { isAdmin } from "@/lib/admin";
 import { hasSpaceAccess, SPACE_SECURITY_COLUMNS } from "@/lib/space-authz";
 import { readRateLimiter, uploadRateLimiter } from "@/lib/rate-limit";
+import { isInSpaceFolder } from "@/lib/space-files";
+import { thumbnailPath } from "@/lib/thumbnails";
 import {
   ALLOWED_MIME_TYPES,
+  IMAGE_MIME_TYPES,
   MAX_FILE_SIZE_BYTES,
   MAX_FILES_PER_SPACE,
   MAX_SPACE_STORAGE_BYTES,
   SIGNED_URL_TTL_SECONDS,
 } from "@/lib/constants";
+
+const STORAGE_LIST_LIMIT = 1000;
 
 const fileMetadataSchema = z.object({
   filename: z.string().min(1).max(255),
@@ -75,6 +80,10 @@ export async function POST(
       { error: "Password required", requires_password: true },
       { status: 403 }
     );
+  }
+
+  if (!isInSpaceFolder(space.name, parsed.data.storage_path)) {
+    return NextResponse.json({ error: "Invalid file path" }, { status: 400 });
   }
 
   const isOwner = space.owner_id === user.id;
@@ -158,7 +167,7 @@ export async function GET(
     );
   }
 
-  const { data: files, error } = await admin
+  const { data: records, error } = await admin
     .from("files")
     .select("*")
     .eq("space_id", space.id)
@@ -168,16 +177,32 @@ export async function GET(
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  if (!files?.length) {
+  const files = records.filter((f) => isInSpaceFolder(space.name, f.storage_path));
+  if (files.length < records.length) {
+    console.warn("Ignoring file records outside the space folder", { space: space.name });
+  }
+
+  if (!files.length) {
     return NextResponse.json([]);
   }
 
-  const { data: signed } = await admin.storage
-    .from("space-files")
-    .createSignedUrls(
-      files.map((f) => f.storage_path),
+  const thumbnailPaths = files
+    .filter((f) => IMAGE_MIME_TYPES.includes(f.mime_type))
+    .map((f) => thumbnailPath(f.storage_path));
+
+  const bucket = admin.storage.from("space-files");
+  const [{ data: signed }, { data: stored, error: listError }] = await Promise.all([
+    bucket.createSignedUrls(
+      [...files.map((f) => f.storage_path), ...thumbnailPaths],
       SIGNED_URL_TTL_SECONDS
-    );
+    ),
+    bucket.list(space.name, { limit: STORAGE_LIST_LIMIT }),
+  ]);
+  if (listError) console.error("storage.list failed (file GET)", { space: space.name, listError });
+
+  const storedAt = new Map(
+    (stored ?? []).map((o) => [`${space.name}/${o.name}`, Date.parse(o.created_at ?? "")])
+  );
 
   const urlByPath = new Map<string, string>();
   for (const entry of signed ?? []) {
@@ -186,10 +211,16 @@ export async function GET(
     }
   }
 
-  const withUrls = files.map((f) => ({
-    ...f,
-    signed_url: urlByPath.get(f.storage_path) ?? null,
-  }));
+  const withUrls = files.map((f) => {
+    const thumbnail = thumbnailPath(f.storage_path);
+    // Anyone can upload into the bucket: only trust a thumbnail stored before its file was added
+    const trusted = (storedAt.get(thumbnail) ?? Infinity) <= Date.parse(f.created_at);
+    return {
+      ...f,
+      signed_url: urlByPath.get(f.storage_path) ?? null,
+      thumbnail_url: trusted ? urlByPath.get(thumbnail) ?? null : null,
+    };
+  });
 
   return NextResponse.json(withUrls);
 }
