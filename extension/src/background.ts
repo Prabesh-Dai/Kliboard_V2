@@ -1,32 +1,31 @@
+import { ApiError } from "./api.js";
+import { flashBadge } from "./badge.js";
+import { askOffscreen } from "./offscreen-client.js";
 import { sendToSpace } from "./send.js";
 import { LINKED_SPACE_STORAGE_KEY, getLinkedSpace, setNotice } from "./storage.js";
-import type { OffscreenRequest } from "./types.js";
+import {
+  disableSync,
+  enableSync,
+  renewSubscription,
+  restoreSync,
+  syncLocalCopy,
+  syncRemoteCopy,
+} from "./sync.js";
+import type { BackgroundRequest, BackgroundResponse } from "./types.js";
 
 const MENU_ID = "send-selection";
-const BADGE_MS = 3000;
-const BADGE_OK_COLOR = "#aacfbc";
-const BADGE_ERROR_COLOR = "#d45555";
 
-async function ensureOffscreenDocument() {
-  if (await chrome.offscreen.hasDocument()) return;
-  await chrome.offscreen.createDocument({
-    url: "offscreen.html",
-    reasons: [chrome.offscreen.Reason.CLIPBOARD],
-    justification: "Read the clipboard when the send shortcut is pressed",
-  });
+interface WaitableEvent extends Event {
+  waitUntil(task: Promise<unknown>): void;
+}
+
+function onWorkerEvent(type: "push" | "pushsubscriptionchange", task: () => Promise<unknown>) {
+  self.addEventListener(type, (event) => (event as WaitableEvent).waitUntil(task()));
 }
 
 async function readClipboard(): Promise<string> {
-  await ensureOffscreenDocument();
-  const request: OffscreenRequest = { target: "offscreen", type: "read-clipboard" };
-  const response = await chrome.runtime.sendMessage(request);
-  return typeof response?.text === "string" ? response.text : "";
-}
-
-function flashBadge(ok: boolean) {
-  chrome.action.setBadgeBackgroundColor({ color: ok ? BADGE_OK_COLOR : BADGE_ERROR_COLOR });
-  chrome.action.setBadgeText({ text: ok ? "\u2713" : "!" });
-  setTimeout(() => chrome.action.setBadgeText({ text: "" }), BADGE_MS);
+  const response = await askOffscreen<{ text?: string }>({ target: "offscreen", type: "read-clipboard" });
+  return response?.text ?? "";
 }
 
 async function sendFromBackground(text: string) {
@@ -51,6 +50,24 @@ async function refreshContextMenu() {
   });
 }
 
+async function handleRequest(request: BackgroundRequest): Promise<BackgroundResponse> {
+  if (request.type === "clipboard-changed") {
+    await syncLocalCopy(request.text);
+  } else if (request.type === "copy-latest") {
+    const { ok } = await askOffscreen<{ ok: boolean }>({
+      target: "offscreen",
+      type: "write-clipboard",
+      text: request.text,
+    });
+    if (!ok) return { ok: false, message: "Couldn't copy that", loggedOut: false };
+  } else if (request.enabled) {
+    await enableSync();
+  } else {
+    await disableSync();
+  }
+  return { ok: true };
+}
+
 chrome.runtime.onInstalled.addListener(refreshContextMenu);
 chrome.runtime.onStartup.addListener(refreshContextMenu);
 
@@ -73,3 +90,21 @@ chrome.commands.onCommand.addListener(async (command) => {
     flashBadge(false);
   }
 });
+
+chrome.runtime.onMessage.addListener((request: BackgroundRequest, _sender, sendResponse) => {
+  if (request?.target !== "background") return;
+  handleRequest(request).then(sendResponse, (err: unknown) => {
+    console.warn("Background request failed", request.type, err);
+    sendResponse({
+      ok: false,
+      message: err instanceof ApiError ? err.message : "Couldn't turn on sync. Try again",
+      loggedOut: err instanceof ApiError && err.status === 401,
+    });
+  });
+  return true;
+});
+
+onWorkerEvent("push", syncRemoteCopy);
+onWorkerEvent("pushsubscriptionchange", renewSubscription);
+chrome.alarms.onAlarm.addListener(() => restoreSync());
+restoreSync();

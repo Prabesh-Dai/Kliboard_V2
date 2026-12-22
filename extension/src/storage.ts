@@ -1,9 +1,12 @@
-import type { Clip } from "./types.js";
+import type { Clip, SyncState } from "./types.js";
 
 const SPACE_KEY = "spaceName";
 const CLIPS_KEY = "clips";
 const NOTICE_KEY = "notice";
+const SYNC_KEY = "sync";
 const MAX_CLIPS = 10;
+
+export const SYNC_OFF: SyncState = { enabled: false, deviceId: null, problem: null, message: "" };
 
 export async function getLinkedSpace(): Promise<string | null> {
   const stored = await chrome.storage.local.get(SPACE_KEY);
@@ -45,4 +48,14 @@ export async function takeNotice(): Promise<string | null> {
   return message;
 }
 
+export async function getSync(): Promise<SyncState> {
+  const stored = await chrome.storage.local.get(SYNC_KEY);
+  return { ...SYNC_OFF, ...(stored[SYNC_KEY] as Partial<SyncState> | undefined) };
+}
+
+export async function setSync(sync: SyncState) {
+  await chrome.storage.local.set({ [SYNC_KEY]: sync });
+}
+
 export const LINKED_SPACE_STORAGE_KEY = SPACE_KEY;
+export const SYNC_STORAGE_KEY = SYNC_KEY;

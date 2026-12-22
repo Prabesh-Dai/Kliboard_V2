@@ -1,8 +1,25 @@
-import { ApiError, createSpace, getMySpaces, getSpace, loginUrl, spaceUrl } from "./api.js";
+import { ApiError, createSpace, getClip, getMySpaces, getSpace, loginUrl, spaceUrl } from "./api.js";
 import { icon } from "./icon.js";
 import { describeSendError, sendToSpace } from "./send.js";
-import { addClip, getClips, getLinkedSpace, setLinkedSpace, takeNotice } from "./storage.js";
-import type { Clip, OwnedSpace, Space } from "./types.js";
+import {
+  SYNC_OFF,
+  SYNC_STORAGE_KEY,
+  addClip,
+  getClips,
+  getLinkedSpace,
+  getSync,
+  setLinkedSpace,
+  takeNotice,
+} from "./storage.js";
+import type {
+  BackgroundRequest,
+  BackgroundResponse,
+  Clip,
+  OwnedSpace,
+  Space,
+  SyncState,
+  SyncedClip,
+} from "./types.js";
 
 const NAME_PATTERN = /^[a-z][a-z-]*[a-z]$/;
 const NAME_MIN = 3;
@@ -28,6 +45,13 @@ interface State {
   busy: boolean;
   message: string;
   copiedId: string | null;
+  sync: SyncState;
+  syncBusy: boolean;
+  syncError: string;
+  syncNeedsLogin: boolean;
+  latest: SyncedClip | null;
+  latestLoading: boolean;
+  latestCopied: boolean;
 }
 
 const state: State = {
@@ -42,6 +66,13 @@ const state: State = {
   busy: false,
   message: "",
   copiedId: null,
+  sync: SYNC_OFF,
+  syncBusy: false,
+  syncError: "",
+  syncNeedsLogin: false,
+  latest: null,
+  latestLoading: false,
+  latestCopied: false,
 };
 
 const app = document.getElementById("app") as HTMLDivElement;
@@ -94,10 +125,51 @@ function messageLine(): string {
     : "";
 }
 
+function latestCopy(): string {
+  if (state.latestLoading) {
+    return `<div class="mt-2.5 h-10 animate-pulse rounded-md bg-surface-container-high"></div>`;
+  }
+  const clip = state.latest;
+  if (!clip) return "";
+  return `
+    <p class="${LABEL} mb-1.5 mt-2.5">latest copy</p>
+    <div class="flex items-center gap-2.5 rounded-md bg-surface-container-high py-1.5 pl-3 pr-1.5">
+      <span class="min-w-0 flex-1 truncate font-heading text-[13px]">${escapeHtml(clip.content.slice(0, 200).replace(/\s+/g, " "))}</span>
+      <span class="shrink-0 text-[10px] uppercase tracking-wider text-muted-foreground/60">${timeAgo(new Date(clip.updated_at).getTime())}</span>
+      <button type="button" data-action="copy-latest" title="Copy" class="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground">
+        ${state.latestCopied ? icon("check", "size-3.5 text-primary") : icon("copy")}
+      </button>
+    </div>`;
+}
+
+function syncSection(): string {
+  const { enabled, problem, message } = state.sync;
+  const warning = state.syncError || message;
+  const needsLogin = state.syncNeedsLogin || (enabled && problem === "logged-out");
+  return `
+    <div class="mx-3.5 mb-2 mt-1 rounded-md bg-surface-container px-3 py-2.5 ring-1 ring-panel-edge">
+      <div class="flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <p class="font-heading text-[13px] font-medium">Sync clipboard</p>
+          <p class="text-[11px] leading-snug text-muted-foreground">Sends what you copy to your other computers, passwords too.</p>
+        </div>
+        <button type="button" role="switch" aria-checked="${enabled}" aria-label="Sync clipboard" data-action="toggle-sync" ${state.syncBusy ? "disabled" : ""} class="flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full p-0.5 transition-colors disabled:cursor-wait ${enabled ? "bg-primary" : "bg-surface-container-high dark:bg-surface-bright"}">
+          <span class="flex size-4 items-center justify-center rounded-full transition-transform ${enabled ? "translate-x-4 bg-primary-foreground text-primary" : "bg-muted-foreground text-background"}">
+            ${state.syncBusy ? icon("loader-circle", "size-3 animate-spin") : ""}
+          </span>
+        </button>
+      </div>
+      ${warning ? `<p class="mt-2 text-xs leading-relaxed text-warning">${escapeHtml(warning)}</p>` : ""}
+      ${needsLogin ? `<button type="button" data-action="log-in" class="mt-1.5 cursor-pointer text-[10px] uppercase tracking-widest text-muted-foreground transition-colors hover:text-foreground">Log in</button>` : ""}
+      ${enabled ? latestCopy() : ""}
+    </div>`;
+}
+
 function loadingView(): string {
   return `
     ${header()}
     <div class="flex flex-col gap-3 px-3.5 pb-3.5 pt-1.5">
+      <div class="h-14 animate-pulse rounded-md bg-surface-container-high"></div>
       <div class="h-6 w-32 animate-pulse rounded-md bg-surface-container-high"></div>
       <div class="h-9 animate-pulse rounded-sm bg-surface-container-high"></div>
       <div class="h-11 animate-pulse rounded-md bg-surface-container-high"></div>
@@ -135,6 +207,7 @@ function linkView(): string {
       : "";
   return `
     ${header()}
+    ${syncSection()}
     <div class="flex flex-col gap-3 px-3.5 pb-3.5 pt-1.5">
       <div>
         <p class="font-heading text-lg font-medium tracking-tight">Link a space</p>
@@ -177,6 +250,7 @@ function mainView(): string {
   const clips = state.clips.slice(0, VISIBLE_CLIPS);
   return `
     ${header()}
+    ${syncSection()}
     <div class="flex flex-col gap-3 px-3.5 pb-3.5 pt-1.5">
       <div class="flex items-end justify-between gap-2.5">
         <div class="min-w-0">
@@ -337,11 +411,89 @@ async function handleCopy(id: string) {
   }
 }
 
+function askBackground(request: BackgroundRequest): Promise<BackgroundResponse> {
+  return chrome.runtime.sendMessage(request);
+}
+
+async function loadLatest() {
+  const { enabled, deviceId } = state.sync;
+  if (!enabled || !deviceId) {
+    state.latest = null;
+    render();
+    return;
+  }
+  state.latestLoading = true;
+  render();
+  try {
+    state.latest = (await getClip(deviceId)).clip;
+  } catch (err) {
+    console.warn("Couldn't load the latest copy", err);
+    state.latest = null;
+    state.syncNeedsLogin = err instanceof ApiError && err.status === 401;
+    state.syncError = state.syncNeedsLogin
+      ? "Log in to Kliboard to keep syncing"
+      : err instanceof ApiError
+        ? err.message
+        : "Couldn't get your latest copy";
+  }
+  state.latestLoading = false;
+  render();
+}
+
+async function handleToggleSync() {
+  if (state.syncBusy) return;
+  state.syncBusy = true;
+  state.syncError = "";
+  state.syncNeedsLogin = false;
+  render();
+  try {
+    const response = await askBackground({
+      target: "background",
+      type: "set-sync",
+      enabled: !state.sync.enabled,
+    });
+    if (!response.ok) {
+      state.syncNeedsLogin = response.loggedOut;
+      state.syncError = response.loggedOut ? "Log in to Kliboard to turn on sync" : response.message;
+    }
+  } catch (err) {
+    console.error("Couldn't change sync", err);
+    state.syncError = "Couldn't change sync. Try again";
+  }
+  state.sync = await getSync();
+  state.syncBusy = false;
+  await loadLatest();
+}
+
+async function handleCopyLatest() {
+  if (!state.latest) return;
+  try {
+    const response = await askBackground({
+      target: "background",
+      type: "copy-latest",
+      text: state.latest.content,
+    });
+    if (!response.ok) throw new Error(response.message);
+    state.latestCopied = true;
+    render();
+    setTimeout(() => {
+      state.latestCopied = false;
+      render();
+    }, 1500);
+  } catch (err) {
+    console.error("Clipboard write failed", err);
+    state.syncError = "Couldn't copy that";
+    render();
+  }
+}
+
 app.addEventListener("click", (event) => {
   const target = (event.target as HTMLElement).closest<HTMLElement>("[data-action]");
   if (!target) return;
   const action = target.dataset.action;
   if (action === "send") handleSend();
+  else if (action === "toggle-sync") handleToggleSync();
+  else if (action === "copy-latest") handleCopyLatest();
   else if (action === "copy-clip" && target.dataset.id) handleCopy(target.dataset.id);
   else if (action === "link-owned" && target.dataset.name) linkSpace(target.dataset.name);
   else if (action === "log-in") chrome.tabs.create({ url: loginUrl() });
@@ -380,9 +532,16 @@ async function start() {
   );
   render();
 
-  const [linked, notice, mySpaces] = await Promise.all([
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== "local" || !(SYNC_STORAGE_KEY in changes)) return;
+    state.sync = { ...SYNC_OFF, ...(changes[SYNC_STORAGE_KEY].newValue as SyncState | undefined) };
+    render();
+  });
+
+  const [linked, notice, sync, mySpaces] = await Promise.all([
     getLinkedSpace(),
     takeNotice(),
+    getSync(),
     getMySpaces().then(
       (spaces) => ({ loggedIn: true, spaces }),
       (err: unknown) => ({
@@ -395,6 +554,8 @@ async function start() {
   state.loggedIn = mySpaces.loggedIn;
   state.mySpaces = mySpaces.spaces;
   state.message = notice ?? "";
+  state.sync = sync;
+  loadLatest();
 
   if (linked) {
     await openMain(linked);

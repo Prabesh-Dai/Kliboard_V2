@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "name": "Kliboard",
-  "description": "Send and copy text between your devices through a Kliboard space.",
+  "description": "Sync your clipboard between computers, or send text to a Kliboard space.",
   "version": "0.1.0",
-  "minimum_chrome_version": "116",
+  "minimum_chrome_version": "121",
   "icons": {
     "32": "icons/icon-32.png",
     "128": "icons/icon-192.png"
@@ -20,7 +20,15 @@
     "service_worker": "background.js",
     "type": "module"
   },
-  "permissions": ["storage", "offscreen", "clipboardRead", "clipboardWrite", "contextMenus"],
+  "permissions": [
+    "storage",
+    "offscreen",
+    "clipboardRead",
+    "clipboardWrite",
+    "contextMenus",
+    "notifications",
+    "alarms"
+  ],
   "host_permissions": ["https://www.kliboard.online/*"],
   "commands": {
     "send-clipboard": {

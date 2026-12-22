@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { ORPHAN_GRACE_MS } from "@/lib/constants";
+import { CLIPBOARD_TTL_MS, ORPHAN_GRACE_MS } from "@/lib/constants";
 
 const STORAGE_PAGE_SIZE = 1000;
 
@@ -65,6 +65,15 @@ export async function GET(request: Request) {
   }
 
   const supabase = createAdminClient();
+
+  const { error: clipboardError } = await supabase
+    .from("clipboards")
+    .delete()
+    .lt("updated_at", new Date(Date.now() - CLIPBOARD_TTL_MS).toISOString());
+
+  if (clipboardError) {
+    console.error("Failed to wipe old clipboards", clipboardError);
+  }
 
   const { data: expired, error: fetchError } = await supabase
     .from("spaces")

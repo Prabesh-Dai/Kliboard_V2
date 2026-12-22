@@ -46,6 +46,11 @@ export const MAX_SPACE_PASSWORD_LENGTH = 128;
 export const SPACE_ACCESS_TTL_SECONDS = 12 * 60 * 60;
 export const PRIVATE_SPACES_UNAVAILABLE = "Private spaces are unavailable right now. Try again later.";
 
+export const CLIPBOARD_TTL_MS = 24 * 60 * 60 * 1000;
+export const CLIPBOARD_PUSH_TTL_SECONDS = 120;
+export const MAX_CLIPBOARD_DEVICES = 10;
+export const CLIPBOARD_UNAVAILABLE = "Clipboard sync is unavailable right now. Try again later.";
+
 export const ALLOWED_MIME_TYPES = [
   "image/jpeg",
   "image/png",

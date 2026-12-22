@@ -1,8 +1,9 @@
 import { BASE_URL } from "./generated/env.js";
-import type { OwnedSpace, Space } from "./types.js";
+import type { OwnedSpace, Space, SyncedClip } from "./types.js";
 
 export const MAX_CONTENT_LENGTH = 50_000;
 const NEW_SPACE_DURATION_MINUTES = 14_400;
+const REQUEST_TIMEOUT_MS = 15_000;
 
 export class ApiError extends Error {
   constructor(
@@ -17,7 +18,11 @@ export class ApiError extends Error {
 async function request<T>(path: string, fallback: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`${BASE_URL}${path}`, { credentials: "include", ...init });
+    res = await fetch(`${BASE_URL}${path}`, {
+      credentials: "include",
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      ...init,
+    });
   } catch (err) {
     console.error("Kliboard request failed", path, err);
     throw new ApiError("Can't reach Kliboard. Check your connection", 0);
@@ -67,6 +72,41 @@ export function sendText(space: Pick<Space, "name" | "duration" | "is_owner">, c
 
 export function getMySpaces() {
   return request<OwnedSpace[]>("/api/spaces/mine", "Couldn't load your spaces");
+}
+
+export function getPushKey() {
+  return request<{ public_key: string }>("/api/clipboard/devices", "Couldn't turn on sync");
+}
+
+export function registerDevice(subscription: PushSubscriptionJSON) {
+  return request<{ id: string }>(
+    "/api/clipboard/devices",
+    "Couldn't turn on sync",
+    json("POST", subscription)
+  );
+}
+
+export function removeDevice(deviceId: string) {
+  return request<{ removed: boolean }>(
+    `/api/clipboard/devices?id=${encodeURIComponent(deviceId)}`,
+    "Couldn't remove this computer",
+    { method: "DELETE" }
+  );
+}
+
+export function saveClip(content: string, deviceId: string) {
+  return request<{ updated_at: string }>(
+    "/api/clipboard",
+    "Couldn't sync that copy",
+    json("PUT", { content, device_id: deviceId })
+  );
+}
+
+export function getClip(deviceId: string) {
+  return request<{ clip: SyncedClip | null }>(
+    `/api/clipboard?device=${encodeURIComponent(deviceId)}`,
+    "Couldn't get your latest copy"
+  );
 }
 
 export const spaceUrl = (name: string) => `${BASE_URL}/space/${encodeURIComponent(name)}`;

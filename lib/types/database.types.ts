@@ -121,6 +121,54 @@ export interface Database {
           }
         ];
       };
+      clipboards: {
+        Row: {
+          user_id: string;
+          content: string;
+          updated_by: string | null;
+          updated_at: string;
+        };
+        Insert: {
+          user_id: string;
+          content: string;
+          updated_by?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          user_id?: string;
+          content?: string;
+          updated_by?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      clipboard_devices: {
+        Row: {
+          id: string;
+          user_id: string;
+          endpoint: string;
+          p256dh: string;
+          auth: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          endpoint: string;
+          p256dh: string;
+          auth: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          endpoint?: string;
+          p256dh?: string;
+          auth?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
     Functions: Record<string, never>;

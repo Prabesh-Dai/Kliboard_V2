@@ -7,7 +7,7 @@ Temporary text clipboard web app. Users create named "spaces," paste text, share
 - **Framework:** Next.js 16 (App Router, Turbopack)
 - **Language:** TypeScript 5.x (strict, entire stack)
 - **React:** 19.x (Server Components)
-- **Server state:** TanStack Query 5.x (caching, polling every 5s, optimistic updates)
+- **Server state:** TanStack Query 5.x (caching, optimistic updates)
 - **Client state:** Zustand 5.x (theme, notifications)
 - **Styling:** Tailwind CSS 4.x (CSS-native config via `@theme` in `globals.css`, no `tailwind.config.ts`)
 - **Components:** shadcn/ui (Luma style) built on Radix UI + Tailwind
@@ -25,7 +25,7 @@ Temporary text clipboard web app. Users create named "spaces," paste text, share
 
 ```
 app/                  # Next.js App Router pages and API routes
-  api/                # Route Handlers (spaces CRUD, files, cron cleanup)
+  api/                # Route Handlers (spaces CRUD, files, account clipboard, cron cleanup)
   space/[name]/       # Dynamic space view/edit page
   share/              # Android share target (POST route) + saved/failed screens
   login/              # Auth pages
@@ -44,6 +44,7 @@ lib/
   schemas/            # Zod validation schemas (shared client + server)
   types/              # Auto-generated Supabase database types
   rate-limit.ts       # Upstash rate limiter setup
+  push.ts             # Web Push signals for clipboard sync
   constants.ts        # Duration options, reserved names, limits
   utils.ts            # Shared utilities
 extension/            # Browser extension (popup, background worker, offscreen clipboard page)
@@ -100,6 +101,10 @@ Treat this file as living documentation. When the user shares a notable rule, co
 - **Browser extension** lives in `extension/` (Chrome and Edge; no Safari, Firefox later). TypeScript compiled with plain `tsc`, no bundler, so imports end in `.js`; styles are Tailwind through PostCSS and import `app/globals.css`, so popup markup uses the app's utility classes and tokens. `extension/build.mjs` writes `extension/dist` (load that folder unpacked) and generates `src/generated/` (Lucide icon markup, base URL). The folder is excluded from the root `tsconfig.json`
 - **Extension clipboard access in the background** goes through the offscreen document with `document.execCommand("paste" / "copy")`. The async Clipboard API fails there ("Document is not focused"); it only works in the popup
 - **The extension has no login of its own.** It calls the site's API with `credentials: "include"` and a host permission, so it acts as whoever is logged in to Kliboard in that browser. `/api/spaces/mine` lists that person's spaces (never private text); `is_owner` on the space response tells it when it may renew the expiry
+- **Account clipboard.** One latest clip per user (`/api/clipboard`), no history, encrypted with `SPACE_CONTENT_KEY`, wiped after 1 day (on read and by the daily cron). Push subscriptions live in `clipboard_devices`. The extension sends its device id on every clip call and the server answers 409 if it isn't that user's, so sync can't follow a different login. Text only for now
+- **Extension clipboard sync** is off until the user turns it on. The offscreen page checks the local clipboard every second; that is not server polling, the server is never polled. Never send what was already on the clipboard when watching starts, and never let a synced clip replace a newer local copy. Sync runs only while a Chrome window is open: don't add the `background` permission
+- **Web Push** needs `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` in `.env.local` and Vercel. The extension fetches the public key from the server. A push carries no clip text, only a signal; the receiver downloads the latest
+- **New tables need explicit grants** (`grant ... to service_role`). Supabase no longer exposes new public tables to its API automatically
 - **Android share target.** `app/share/route.ts` (POST) creates a public 1-hour space through `createSpaceRecord` (`lib/spaces/create-space.ts`, shared with `/api/spaces`) and redirects to `/share/saved/[name]`; names come from `lib/share-name.ts`
 - **Lazy deletion** as primary expiration strategy, Vercel Cron as backup
 - **File uploads** go directly from client to Supabase Storage (bypasses Vercel 4.5MB limit)

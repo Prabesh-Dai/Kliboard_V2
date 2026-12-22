@@ -42,6 +42,18 @@ export const claimRateLimiter = isDev
   ? noopLimiter
   : new Ratelimit({ redis: getRedis(), limiter: Ratelimit.slidingWindow(5, "24 h"), prefix: "rl:claim" });
 
+export const clipboardSaveRateLimiter = isDev
+  ? noopLimiter
+  : new Ratelimit({ redis: getRedis(), limiter: Ratelimit.fixedWindow(600, "1 h"), prefix: "rl:clip-save" });
+
+export const clipboardDailyRateLimiter = isDev
+  ? noopLimiter
+  : new Ratelimit({ redis: getRedis(), limiter: Ratelimit.fixedWindow(3000, "24 h"), prefix: "rl:clip-day" });
+
+export const clipboardReadRateLimiter = isDev
+  ? noopLimiter
+  : new Ratelimit({ redis: getRedis(), limiter: Ratelimit.fixedWindow(1200, "1 h"), prefix: "rl:clip-read" });
+
 export const passwordAttemptRateLimiter = isDev
   ? noopLimiter
   : new Ratelimit({ redis: getRedis(), limiter: Ratelimit.slidingWindow(10, "15 m"), prefix: "rl:space-pw" });

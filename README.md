@@ -43,6 +43,9 @@ Open [http://localhost:3000](http://localhost:3000).
 | `UPSTASH_REDIS_REST_URL` | Upstash Redis URL |
 | `UPSTASH_REDIS_REST_TOKEN` | Upstash Redis token |
 | `CRON_SECRET` | Secret for cron cleanup endpoint |
+| `SPACE_CONTENT_KEY` | Encrypts private spaces and synced clipboards (32 bytes, base64) |
+| `VAPID_PUBLIC_KEY` | Web Push public key, for clipboard sync |
+| `VAPID_PRIVATE_KEY` | Web Push private key, for clipboard sync |
 
 ## Scripts
 
