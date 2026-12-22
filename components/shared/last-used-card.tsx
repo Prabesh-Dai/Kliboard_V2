@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import {
   CircleDashed,
   ClipboardPaste,
+  Check,
   Copy,
   FileText,
   FolderOpen,
@@ -19,6 +20,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/components/auth-provider";
 import { useSpace, useUpdateSpace, type SpaceError } from "@/hooks/use-space";
 import { useSpaceFileList } from "@/hooks/use-file-list";
+import { useCopied } from "@/hooks/use-copied";
 import { useLastSpaceName, useLastSpaceStore } from "@/stores/last-space-store";
 import { useIsMobile } from "@/hooks/use-is-mobile";
 import {
@@ -40,7 +42,7 @@ const MAX_PREVIEW_IMAGES = 3;
 const MAX_PREVIEW_FILE_NAMES = 4;
 
 const ACTION_CLASS =
-  "flex h-8 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-sm bg-surface-container-high text-[10px] dark:bg-surface-bright font-medium uppercase tracking-widest text-foreground transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-40";
+  "flex h-8 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-sm bg-surface-container-high text-[10px] dark:bg-surface-bright font-medium uppercase tracking-widest text-foreground transition-all hover:opacity-80 active:scale-95 active:bg-primary/25 active:duration-0 dark:active:bg-primary/25 disabled:cursor-not-allowed disabled:opacity-40";
 
 function getIcon(hasText: boolean, hasFiles: boolean) {
   if (hasText && hasFiles) return FolderOpen;
@@ -79,6 +81,7 @@ export function LastUsedCard() {
   const updateSpace = useUpdateSpace(name ?? "");
   const [isPasting, setIsPasting] = useState(false);
   const [isCopyingImage, setIsCopyingImage] = useState(false);
+  const [copied, showCopied] = useCopied();
   const [textLines, setTextLines] = useState(0);
   const [overflowing, setOverflowing] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -150,13 +153,13 @@ export function LastUsedCard() {
       setIsCopyingImage(true);
       const result = await copyImageToClipboard(firstImageUrl);
       setIsCopyingImage(false);
-      if (result.ok) toast.success("Image copied");
+      if (result.ok) showCopied();
       else toast.error(IMAGE_COPY_MESSAGES[result.reason]);
       return;
     }
     try {
       await navigator.clipboard.writeText(space.content);
-      toast.success("Copied to clipboard");
+      showCopied();
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Copy failed";
       toast.error(msg);
@@ -304,10 +307,12 @@ export function LastUsedCard() {
             >
               {isCopyingImage ? (
                 <Loader2 className="size-3.5 animate-spin text-muted-foreground" />
+              ) : copied ? (
+                <Check className="size-3.5 text-primary" />
               ) : (
                 <Copy className="size-3.5 text-muted-foreground" />
               )}
-              Copy
+              <span aria-live="polite">{copied ? "Copied" : "Copy"}</span>
             </button>
             {canModify && (
               <button

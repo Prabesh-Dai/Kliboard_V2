@@ -81,6 +81,7 @@ import { SetPasswordDialog } from "@/components/space/set-password-dialog";
 import { SpacePasswordDialog } from "@/components/space/space-password-dialog";
 import { ClipboardBar } from "@/components/space/clipboard-bar";
 import { ChangeWash } from "@/components/space/change-wash";
+import { useCopied } from "@/hooks/use-copied";
 import { getChangedLines, type WashLine } from "@/lib/changed-lines";
 import {
   readClipboardText,
@@ -119,7 +120,7 @@ import {
 } from "lucide-react";
 
 const HEADER_ACTION_CLASS =
-  "flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1 text-[10px] uppercase tracking-wider text-muted-foreground transition-colors hover:bg-surface-container-high hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-muted-foreground";
+  "flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1 text-[10px] uppercase tracking-wider text-muted-foreground transition-all hover:bg-surface-container-high hover:text-foreground active:scale-95 active:bg-primary/25 active:duration-0 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-muted-foreground";
 
 const MD_PATTERNS = [
   /^#{1,6}\s/m,
@@ -198,6 +199,7 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
   const [wasRefetching, setWasRefetching] = useState(false);
   const [isPasting, setIsPasting] = useState(false);
   const [isCopyingImage, setIsCopyingImage] = useState(false);
+  const [copied, showCopied] = useCopied();
   const [saveButtonElement, setSaveButtonElement] = useState<HTMLDivElement | null>(null);
   const reduceMotion = useReducedMotion();
   const setLastSpace = useLastSpaceStore((state) => state.setLastSpace);
@@ -529,13 +531,13 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
       setIsCopyingImage(true);
       const result = await copyImageToClipboard(firstImageUrl);
       setIsCopyingImage(false);
-      if (result.ok) showStatus("Image copied");
+      if (result.ok) showCopied();
       else toast.error(IMAGE_COPY_MESSAGES[result.reason]);
       return;
     }
     try {
       await navigator.clipboard.writeText(content);
-      showStatus("Copied!");
+      showCopied();
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Copy failed";
       toast.error(msg);
@@ -1163,14 +1165,16 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
                             type="button"
                             onClick={handleCopy}
                             disabled={!canCopy || isCopyingImage}
-                            className={HEADER_ACTION_CLASS}
+                            className={`${HEADER_ACTION_CLASS} w-20 justify-center`}
                           >
                             {isCopyingImage ? (
                               <Loader2 className="size-3 animate-spin" />
+                            ) : copied ? (
+                              <Check className="size-3 text-primary" />
                             ) : (
                               <Copy className="size-3" />
                             )}
-                            Copy
+                            <span aria-live="polite">{copied ? "Copied" : "Copy"}</span>
                           </button>
                           {canModify && (
                             <button
@@ -1517,6 +1521,7 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
         <ClipboardBar
           canCopy={canCopy}
           isCopying={isCopyingImage}
+          copied={copied}
           showPaste={canModify}
           isPasting={isPasting}
           onCopy={handleCopy}

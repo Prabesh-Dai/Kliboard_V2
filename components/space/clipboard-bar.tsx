@@ -2,12 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
-import { ClipboardPaste, Copy, Loader2 } from "lucide-react";
+import { Check, ClipboardPaste, Copy, Loader2 } from "lucide-react";
 import { baseTransition } from "@/lib/animations";
 
 interface ClipboardBarProps {
   canCopy: boolean;
   isCopying?: boolean;
+  copied: boolean;
   showPaste: boolean;
   isPasting: boolean;
   onCopy: () => void;
@@ -18,11 +19,12 @@ interface ClipboardBarProps {
 const AVOID_MARGIN_PX = 8;
 
 const BUTTON_CLASS =
-  "flex h-8 cursor-pointer items-center gap-1.5 rounded-sm px-3 text-[10px] font-medium uppercase tracking-widest text-foreground transition-colors hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent";
+  "flex h-8 cursor-pointer items-center gap-1.5 rounded-sm px-3 text-[10px] font-medium uppercase tracking-widest text-foreground transition-all hover:bg-primary/10 active:scale-95 active:bg-primary/25 active:duration-0 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent";
 
 export function ClipboardBar({
   canCopy,
   isCopying = false,
+  copied,
   showPaste,
   isPasting,
   onCopy,
@@ -78,14 +80,16 @@ export function ClipboardBar({
           onClick={onCopy}
           disabled={!canCopy || isCopying}
           tabIndex={isHidden ? -1 : undefined}
-          className={BUTTON_CLASS}
+          className={`${BUTTON_CLASS} w-24 justify-center`}
         >
           {isCopying ? (
             <Loader2 className="size-3.5 animate-spin text-muted-foreground" />
+          ) : copied ? (
+            <Check className="size-3.5 text-primary" />
           ) : (
             <Copy className="size-3.5 text-muted-foreground" />
           )}
-          Copy
+          <span aria-live="polite">{copied ? "Copied" : "Copy"}</span>
         </button>
         {showPaste && (
           <button
