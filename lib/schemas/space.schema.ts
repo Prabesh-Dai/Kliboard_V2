@@ -20,7 +20,7 @@ const spacePasswordSchema = z
   )
   .max(MAX_SPACE_PASSWORD_LENGTH, "Password too long");
 
-const spaceNameSchema = z
+export const spaceNameSchema = z
   .string()
   .min(SPACE_NAME_MIN, "Name must be at least 3 characters")
   .max(SPACE_NAME_MAX, "Name must be at most 24 characters")

@@ -111,7 +111,7 @@ export function SpacePageMock({ host, style }: { host: string; style?: CSSProper
         </div>
         <div style={{ display: "flex", flex: 1, justifyContent: "center" }}>
           <div style={{ display: "flex", padding: "5px 14px", borderRadius: 6, background: APP.low, fontSize: 11, color: APP.muted }}>
-            {`${host}/space/standup-notes`}
+            {`${host}/standup-notes`}
           </div>
         </div>
         <div style={{ display: "flex", width: 80 }} />

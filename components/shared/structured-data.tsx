@@ -33,7 +33,7 @@ const graph = {
         "@type": "SearchAction",
         target: {
           "@type": "EntryPoint",
-          urlTemplate: `${siteUrl}/space/{space_name}`,
+          urlTemplate: `${siteUrl}/{space_name}`,
         },
         "query-input": "required name=space_name",
       },

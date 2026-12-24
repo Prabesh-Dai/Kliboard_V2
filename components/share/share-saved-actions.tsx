@@ -34,7 +34,7 @@ export function ShareSavedActions({ name }: { name: string }) {
 
   async function handleCopyLink() {
     try {
-      await navigator.clipboard.writeText(`${window.location.origin}/space/${name}`);
+      await navigator.clipboard.writeText(`${window.location.origin}/${name}`);
       toast.success("Link copied to clipboard");
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Copy failed";
@@ -53,7 +53,7 @@ export function ShareSavedActions({ name }: { name: string }) {
         Copy link
       </button>
       <Link
-        href={`/space/${name}`}
+        href={`/${name}`}
         className="flex h-10 flex-1 items-center justify-center rounded-sm bg-linear-to-br from-primary to-primary-container text-xs font-medium uppercase tracking-widest text-primary-foreground shadow-md transition-opacity hover:opacity-90"
       >
         {"Open space \u2192"}

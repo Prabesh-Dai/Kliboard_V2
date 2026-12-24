@@ -41,7 +41,7 @@ export function SpaceEditor() {
       return;
     }
     startTransition(() => {
-      router.push(`/space/${name.toLowerCase()}`);
+      router.push(`/${name.toLowerCase()}`);
     });
   }
 

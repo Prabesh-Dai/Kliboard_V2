@@ -177,7 +177,7 @@ export function RecentSpacesGrid() {
                   index === lastUsedIndex ? "max-md:hidden" : isExtra ? "md:hidden" : undefined;
                 return (
                   <div key={space.id} className={visibility}>
-                    <Link href={`/space/${space.name}`}>
+                    <Link href={`/${space.name}`}>
                       <SpaceCard space={space} showLock={showLock} />
                     </Link>
                   </div>
@@ -215,7 +215,7 @@ export function RecentSpacesGrid() {
                 {dialogSpaces?.map((space) => (
                   <Link
                     key={space.id}
-                    href={`/space/${space.name}`}
+                    href={`/${space.name}`}
                     onClick={() => setOpen(false)}
                   >
                     <DialogSpaceRow space={space} showLock={showLock} />

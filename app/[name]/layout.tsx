@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { spaceNameSchema } from "@/lib/schemas/space.schema";
 
-type Props = {
-  params: Promise<{ name: string }>;
-};
+type Params = Promise<{ name: string }>;
 
 const SHARE_IMAGE = {
   url: "/opengraph-image",
@@ -11,7 +11,7 @@ const SHARE_IMAGE = {
   alt: "Kliboard: paste, share, expire. Temporary spaces for text and files.",
 };
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { name } = await params;
 
   const description = `Open "${name}" on Kliboard, a temporary clipboard for text and files.`;
@@ -20,10 +20,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title: name,
     description,
+    robots: { index: false, follow: false },
     openGraph: {
       title: shareTitle,
       description,
-      url: `/space/${name}`,
+      url: `/${name}`,
       siteName: "Kliboard",
       type: "website",
       images: [SHARE_IMAGE],
@@ -37,10 +38,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default function SpaceLayout({
+export default async function SpaceLayout({
+  params,
   children,
 }: {
+  params: Params;
   children: React.ReactNode;
 }) {
+  const { name } = await params;
+  if (!spaceNameSchema.safeParse(name).success) notFound();
   return children;
 }

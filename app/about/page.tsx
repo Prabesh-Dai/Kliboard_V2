@@ -170,7 +170,7 @@ export default function AboutPage() {
 
       <section className="mt-16">
         <Link
-          href="/space/prabesh"
+          href="/prabesh"
           className="group inline-flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
         >
           <span>visit my page</span>

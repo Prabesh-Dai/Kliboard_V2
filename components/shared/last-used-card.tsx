@@ -131,7 +131,7 @@ export function LastUsedCard() {
 
   if (!name || isGone) {
     return (
-      <section aria-hidden className="hidden w-full max-w-lg max-md:[.has-last-space_&]:block">
+      <section aria-hidden className="animate-enter animate-enter-3 hidden w-full max-w-lg max-md:[.has-last-space_&]:block">
         <p className="mb-3.5 mt-5 text-[10px] uppercase tracking-[0.25em] text-muted-foreground">
           last used
         </p>
@@ -209,7 +209,7 @@ export function LastUsedCard() {
   const showLoading = spaceQuery.isLoading;
 
   return (
-    <section className="hidden w-full max-w-lg max-md:[.has-last-space_&]:block">
+    <section className="animate-enter animate-enter-3 hidden w-full max-w-lg max-md:[.has-last-space_&]:block">
       <p className="mb-3.5 mt-5 text-[10px] uppercase tracking-[0.25em] text-muted-foreground">
         last used
       </p>
@@ -218,7 +218,7 @@ export function LastUsedCard() {
       ) : (
         <div className="group relative flex flex-col gap-3 rounded-lg bg-surface-container p-4 ring-1 ring-panel-edge transition-colors hover:bg-surface-container-high">
           <Link
-            href={`/space/${name}`}
+            href={`/${name}`}
             aria-label={`Open ${name}`}
             className="absolute inset-0 rounded-lg"
           />

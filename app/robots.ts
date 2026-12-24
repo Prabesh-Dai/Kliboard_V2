@@ -13,7 +13,6 @@ export default function robots(): MetadataRoute.Robots {
         "/admin/",
         "/auth/",
         "/dashboard/",
-        "/space/",
         "/offline",
       ],
     },

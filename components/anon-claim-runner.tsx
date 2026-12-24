@@ -121,7 +121,7 @@ export function AnonClaimRunner() {
           {claimed.map((space) => (
             <li key={space.id}>
               <Link
-                href={`/space/${space.name}`}
+                href={`/${space.name}`}
                 onClick={() => setOpen(false)}
                 className="group flex items-start justify-between gap-3 rounded-lg bg-surface-container-low p-4 transition-colors hover:bg-surface-container"
               >

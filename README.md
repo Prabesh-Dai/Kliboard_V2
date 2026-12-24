@@ -55,7 +55,7 @@ npx tsc --noEmit     # Type check
 
 ## Features
 
-- **Named spaces** with shareable URLs (`/space/my-notes`)
+- **Named spaces** with shareable URLs (`/my-notes`)
 - **Auto-expiration** (5 min to 10 days)
 - **File uploads** (images, PDFs, documents) via Supabase Storage
 - **Markdown** rendering and preview

@@ -703,6 +703,8 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
   const showSkeleton = isLoading || authLoading || (willRenderMarkdown && !markdownChunkReady);
   const pageRef = useRef<HTMLDivElement>(null);
   useSettle(pageRef, showSkeleton);
+  const [startedLoading] = useState(showSkeleton);
+  const contentEntry = startedLoading ? "" : "animate-enter";
   const hasMenuItems = Boolean(space) || (Boolean(content) && contentIsMarkdown);
 
   const refreshLabel = isRefetching
@@ -988,7 +990,7 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
             animate="visible"
             exit="exit"
           >
-            <div className="mb-10 grid grid-cols-[minmax(0,1fr)_auto] gap-x-4">
+            <div className="animate-enter animate-enter-1 mb-10 grid grid-cols-[minmax(0,1fr)_auto] gap-x-4">
               <div className="col-span-2 mt-2 flex min-h-8 items-center sm:col-span-1">
                 <Skeleton className="h-3 w-24" />
               </div>
@@ -996,7 +998,7 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
               <Skeleton className="col-start-2 row-start-2 h-9 w-36 self-center rounded-lg sm:row-span-2 sm:row-start-1 sm:h-15 sm:w-56 sm:self-end" />
             </div>
             <div className="mb-10 grid gap-5 md:grid-cols-[1fr_320px]">
-              <div data-settle-from="note" className="flex flex-col gap-2 rounded-lg bg-surface-container p-4 pt-2 ring-1 ring-panel-edge md:p-6">
+              <div data-settle-from="note" className="animate-enter animate-enter-2 flex flex-col gap-2 rounded-lg bg-surface-container p-4 pt-2 ring-1 ring-panel-edge md:p-6">
                 <div className="mb-1.5 flex h-7 items-center gap-2">
                   <Skeleton className="size-3.5 rounded bg-surface-container-high" />
                   <Skeleton className="h-4 w-20 bg-surface-container-high" />
@@ -1008,12 +1010,12 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
                 </div>
                 <Skeleton className="h-10 w-28 self-end rounded-sm bg-surface-container-high sm:w-40" />
               </div>
-              <div data-settle-from="side" className="flex flex-col gap-3">
+              <div data-settle-from="side" className="animate-enter animate-enter-2 flex flex-col gap-3">
                 <Skeleton className="min-h-14 flex-1 rounded-lg" />
                 <Skeleton className="h-10.5 rounded-md" />
               </div>
             </div>
-            <div data-settle-from="files">
+            <div data-settle-from="files" className="animate-enter animate-enter-3">
               <div className="mb-5 flex h-8 items-center justify-between">
                 <Skeleton className="h-3 w-28" />
                 <Skeleton className="h-8 w-15 rounded-md" />
@@ -1072,7 +1074,7 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
             exit="exit"
           >
             <div>
-              <div className="mb-10 grid grid-cols-[minmax(0,1fr)_auto] gap-x-4">
+              <div className={`mb-10 grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 animate-enter-1 ${contentEntry}`}>
                 <div className="col-span-2 mt-2 flex min-h-8 items-center gap-2 sm:col-span-1">
                   <SpaceAccessMenu
                     isPrivate={isPrivate}
@@ -1128,7 +1130,7 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
               <div className="mb-10 grid gap-5 md:grid-cols-[1fr_320px]">
                 <div
                   data-settle="note"
-                  className="relative flex min-w-0 flex-col gap-2 overflow-hidden rounded-lg bg-surface-container ring-1 ring-panel-edge p-4 pt-2 transition-shadow focus-within:ring-primary/30 md:p-6"
+                  className={`relative flex min-w-0 flex-col gap-2 overflow-hidden rounded-lg bg-surface-container ring-1 ring-panel-edge p-4 pt-2 transition-shadow focus-within:ring-primary/30 md:p-6 animate-enter-2 ${contentEntry}`}
                   onClick={(e) => {
                     if (canModify && !(e.target as HTMLElement).closest("button")) {
                       textareaRef.current?.focus();
@@ -1426,7 +1428,7 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
                   </div>
                 </div>
 
-                <div data-settle="side" className="relative isolate flex min-w-0 flex-col gap-3">
+                <div data-settle="side" className={`relative isolate flex min-w-0 flex-col gap-3 animate-enter-2 ${contentEntry}`}>
                   <AnimatePresence>
                     {!canModify && !isNewSpace && (
                       <motion.div
@@ -1480,7 +1482,7 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
                 </div>
               </div>
 
-              <div data-settle="files">
+              <div data-settle="files" className={`animate-enter-3 ${contentEntry}`}>
                 <div className="mb-5 flex items-center justify-between">
                   <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Stored Items</p>
                   <div className="flex items-center rounded-md bg-surface-container-high p-0.5">

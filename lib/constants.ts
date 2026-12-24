@@ -16,17 +16,15 @@ export const DURATION_VALUES: readonly number[] = [
   0,
 ];
 
+// Spaces live at the site root, so a space with one of these names would clash with a page or pass for an official one
 export const RESERVED_NAMES = [
-  "api",
-  "auth",
-  "login",
-  "register",
-  "dashboard",
-  "admin",
-  "settings",
-  "new",
-  "space",
-  "spaces",
+  "about", "admin", "api", "auth", "dashboard", "icons", "login", "offline", "opengraph-image",
+  "register", "share", "space", "spaces", "splash",
+  "account", "app", "blog", "changelog", "contact", "docs", "download", "extension", "faq", "feedback",
+  "help", "home", "legal", "logout", "new", "pricing", "privacy", "profile", "search", "settings",
+  "signin", "sign-in", "signup", "sign-up", "status", "terms", "www",
+  "abuse", "billing", "checkout", "kliboard", "official", "password", "payment", "payments",
+  "security", "support", "verification", "verify",
 ];
 
 export const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;

@@ -86,11 +86,13 @@ export default function DashboardPage() {
     }
   }
 
+  const [startedLoading] = useState(authLoading || isLoading);
+
   if (!authLoading && !user) return null;
 
   return (
     <div className="relative mx-auto max-w-6xl px-6 py-8">
-      <div className="mb-8 flex items-center justify-between">
+      <div className="animate-enter animate-enter-1 mb-8 flex items-center justify-between">
         <h1 className="font-heading text-2xl font-medium tracking-tight">My Spaces</h1>
         <Button nativeButton={false} render={<Link href="/" />}>
           Create Space
@@ -99,7 +101,7 @@ export default function DashboardPage() {
 
       <AnimatePresence mode="popLayout" initial={false}>
         {authLoading || isLoading ? (
-          <motion.div key="loading" variants={screenFade} exit="exit" className="space-y-2">
+          <motion.div key="loading" variants={screenFade} exit="exit" className="animate-enter animate-enter-2 space-y-2">
             {Array.from({ length: 3 }).map((_, i) => (
               <Skeleton key={i} className="h-28 w-full rounded-lg" />
             ))}
@@ -123,7 +125,7 @@ export default function DashboardPage() {
             initial="hidden"
             animate="visible"
             exit="exit"
-            className="space-y-2"
+            className={`space-y-2 animate-enter-2 ${startedLoading ? "" : "animate-enter"}`}
           >
             <AnimatePresence initial={false}>
               {spaces.map((space) => {
@@ -140,7 +142,7 @@ export default function DashboardPage() {
                     className="group relative flex items-center justify-between rounded-lg bg-surface-container p-5 ring-1 ring-panel-edge transition-colors hover:bg-surface-container-high"
                   >
                     <Link
-                      href={`/space/${space.name}`}
+                      href={`/${space.name}`}
                       aria-label={`Open ${space.name}`}
                       className="absolute inset-0 rounded-lg"
                     />

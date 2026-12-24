@@ -11,6 +11,7 @@ import {
 } from "motion/react";
 import { Check, ClipboardPaste, Copy, Loader2 } from "lucide-react";
 import { baseTransition, DURATION, EASE_OUT } from "@/lib/animations";
+import { useIsMobile } from "@/hooks/use-is-mobile";
 import { useClipboardBarStore } from "@/stores/clipboard-bar-store";
 
 interface ClipboardBarProps {
@@ -29,6 +30,9 @@ const HEIGHT_PX = { open: 46, minimized: 22 };
 const HANDLE_WIDTH_PX = { open: 44, minimized: 68 };
 const DRAG_DISTANCE_PX = 36;
 const FLICK_VELOCITY = 300;
+const EXPAND_DELAY_S = 0.35;
+const HINT_DELAY_MS = 3000;
+const HINT_DURATION_S = 1.6;
 
 const BUTTON_CLASS =
   "flex h-full w-26 shrink-0 cursor-pointer items-center justify-center gap-2 text-[10px] font-medium uppercase tracking-widest text-foreground transition-colors hover:bg-primary/10 active:bg-primary/25 active:duration-0 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent";
@@ -48,8 +52,10 @@ export function ClipboardBar({
   const isMinimized = useClipboardBarStore((state) => state.isMinimized);
   const setMinimized = useClipboardBarStore((state) => state.setMinimized);
   const reduceMotion = useReducedMotion();
+  const isMobile = useIsMobile();
 
-  const progress = useMotionValue(isMinimized ? 1 : 0);
+  const progress = useMotionValue(isMinimized || !reduceMotion ? 1 : 0);
+  const stopIntro = useRef<(() => void) | null>(null);
   const dragStart = useRef(0);
   const didDrag = useRef(false);
   const height = useTransform(progress, [0, 1], [HEIGHT_PX.open, HEIGHT_PX.minimized]);
@@ -82,11 +88,51 @@ export function ClipboardBar({
     };
   }, [avoidElement, isMinimized]);
 
-  const settle = (minimized: boolean) => {
-    setMinimized(minimized);
-    const target = minimized ? 1 : 0;
+  useEffect(() => {
+    if (!isMobile || reduceMotion || useClipboardBarStore.getState().isMinimized) return;
+
+    let animation = animate(progress, 0, {
+      delay: EXPAND_DELAY_S,
+      duration: DURATION.medium,
+      ease: EASE_OUT,
+    });
+    const hintTimer = setTimeout(() => {
+      const { hintsLeft, markHintShown } = useClipboardBarStore.getState();
+      const isTyping = document.activeElement instanceof HTMLTextAreaElement;
+      if (!hintsLeft || isTyping || document.hidden) return;
+      markHintShown();
+      animation = animate(progress, [0, 1, 1, 0], {
+        duration: HINT_DURATION_S,
+        times: [0, 0.25, 0.75, 1],
+        ease: EASE_OUT,
+      });
+    }, HINT_DELAY_MS);
+
+    const stop = () => {
+      clearTimeout(hintTimer);
+      animation.stop();
+    };
+    stopIntro.current = stop;
+    return stop;
+  }, [progress, reduceMotion, isMobile]);
+
+  const foldTo = (target: number) => {
     if (reduceMotion) progress.set(target);
     else animate(progress, target, { duration: DURATION.slow, ease: EASE_OUT });
+  };
+
+  const settle = (minimized: boolean) => {
+    setMinimized(minimized);
+    foldTo(minimized ? 1 : 0);
+  };
+
+  const handlePointerDown = () => {
+    didDrag.current = false;
+    stopIntro.current?.();
+  };
+
+  const handlePointerUp = () => {
+    if (!didDrag.current) foldTo(isMinimized ? 1 : 0);
   };
 
   const handlePanStart = () => {
@@ -118,19 +164,18 @@ export function ClipboardBar({
       className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center pb-[max(calc(env(safe-area-inset-bottom)+0.5rem),1.25rem)] md:hidden"
     >
       <motion.div
-        initial={false}
+        initial={reduceMotion ? false : { opacity: 0, y: 12 }}
         animate={{ opacity: isHidden ? 0 : 1, y: isHidden ? 12 : 0 }}
         transition={baseTransition}
         style={{ height }}
         inert={isHidden}
-        onPointerDownCapture={() => {
-          didDrag.current = false;
-        }}
+        onPointerDownCapture={handlePointerDown}
+        onPointerUp={handlePointerUp}
         onClickCapture={ignoreClickAfterDrag}
         onPanStart={handlePanStart}
         onPan={handlePan}
         onPanEnd={handlePanEnd}
-        className={`flex touch-none rounded-full bg-surface-container-lowest shadow-[0px_10px_28px_rgba(0,0,0,0.35)] ring-1 ring-primary/20 select-none dark:bg-surface-bright ${
+        className={`flex touch-none rounded-full bg-surface-container-lowest shadow-[0px_10px_28px_rgba(0,0,0,0.35)] select-none dark:bg-surface-bright ${
           isHidden ? "" : "pointer-events-auto"
         }`}
       >
@@ -157,7 +202,7 @@ export function ClipboardBar({
         </motion.div>
         <motion.button
           type="button"
-          onClick={() => settle(!isMinimized)}
+          onClick={() => settle(progress.get() < 0.5)}
           aria-expanded={!isMinimized}
           aria-label={isMinimized ? "Show copy and paste" : "Hide copy and paste"}
           style={{ width: handleWidth }}
