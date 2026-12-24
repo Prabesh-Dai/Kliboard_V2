@@ -347,7 +347,7 @@ export function FileUpload({ onFilesSelected, maxFiles, pendingFiles = [], onRem
           />
           <div className="relative hidden flex-col items-center md:flex">
             <p className="font-heading text-sm font-medium">Upload Files</p>
-            <p className="mt-1.5 text-xs font-normal text-muted-foreground/60">Drag and Drop or Paste</p>
+            <p className="mt-1.5 text-xs font-normal text-muted-foreground/60">Drag & Drop or Paste</p>
             <div aria-hidden className="mt-3 h-px w-16 bg-foreground/15" />
             <button
               type="button"
