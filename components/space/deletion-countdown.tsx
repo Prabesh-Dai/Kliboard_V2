@@ -11,6 +11,8 @@ interface DeletionCountdownProps {
   onDurationChange?: (value: number) => void;
   isAdmin?: boolean;
   isAnon?: boolean;
+  isGuestSpace?: boolean;
+  hasUnsavedDuration?: boolean;
 }
 
 export function DeletionCountdown({
@@ -20,6 +22,8 @@ export function DeletionCountdown({
   onDurationChange,
   isAdmin: isAdminUser,
   isAnon,
+  isGuestSpace,
+  hasUnsavedDuration,
 }: DeletionCountdownProps) {
   const options = isAdminUser ? ADMIN_DURATION_OPTIONS : DURATION_OPTIONS;
   const durationLabel =
@@ -43,7 +47,7 @@ export function DeletionCountdown({
   }, [duration, isSaved]);
 
   const isUnlimited = duration === 0;
-  const showDuration = !isSaved || showFlash;
+  const showDuration = !isSaved || showFlash || hasUnsavedDuration;
 
   const interactive = Boolean(onDurationChange);
 
@@ -93,6 +97,7 @@ export function DeletionCountdown({
             iconOnly
             isAdmin={isAdminUser}
             isAnon={isAnon}
+            isGuestSpace={isGuestSpace}
           />
         </div>
       )}

@@ -82,6 +82,7 @@ import { SpacePasswordDialog } from "@/components/space/space-password-dialog";
 import { ClipboardBar } from "@/components/space/clipboard-bar";
 import { ChangeWash } from "@/components/space/change-wash";
 import { useCopied } from "@/hooks/use-copied";
+import { useSettle } from "@/hooks/use-settle";
 import { getChangedLines, type WashLine } from "@/lib/changed-lines";
 import {
   readClipboardText,
@@ -94,7 +95,6 @@ import { MAX_FILES_PER_SPACE, MAX_CONTENT_LENGTH, IMAGE_MIME_TYPES } from "@/lib
 import {
   fadeUp,
   fadeIn,
-  staggerContainer,
   screenFade,
   switchVariants,
   baseTransition,
@@ -168,6 +168,7 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
   const [prevSpaceId, setPrevSpaceId] = useState<string | null>(null);
   const [syncedContent, setSyncedContent] = useState("");
   const [syncedDuration, setSyncedDuration] = useState(5);
+  const [renewRequested, setRenewRequested] = useState(false);
   const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [storageProgress, setStorageProgress] = useState<{ completed: number; total: number }>({ completed: 0, total: 0 });
@@ -257,6 +258,7 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
     setPrevSpaceId(space.id);
     setContent(space.content);
     setDuration(space.duration);
+    setRenewRequested(false);
     setSyncedContent(space.content);
     setSyncedDuration(space.duration);
     setPendingPrivate(space.is_private);
@@ -270,6 +272,7 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
     setPrevSpaceId(null);
     setContent("");
     setDuration(5);
+    setRenewRequested(false);
     setSyncedContent("");
     setSyncedDuration(5);
     setPendingPrivate(false);
@@ -456,15 +459,25 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
     }
   }
 
+  function handleDurationChange(next: number) {
+    setDuration(next);
+    setRenewRequested(Boolean(space && next === space.duration && next !== 0));
+  }
+
   const hasPendingFiles = Boolean(pendingFiles.length);
   const hasContent = Boolean(content.trim());
-  const canSave = hasContent || hasPendingFiles;
+  const existingFileCount = remoteFiles?.length ?? space?.file_count ?? 0;
+  const canSave = hasContent || hasPendingFiles || existingFileCount > 0;
+  const hasUnsavedDuration = Boolean(
+    space && (duration !== space.duration || renewRequested)
+  );
+  const isGuestSpace = Boolean(space && !space.owner_id && !space.is_admin && !isAdminMode);
   const hasChanges = isNewSpace
     ? canSave
     : Boolean(
       space &&
       (content !== space.content ||
-        duration !== space.duration ||
+        hasUnsavedDuration ||
         pendingFiles.length > 0)
     );
   const isSaving =
@@ -515,6 +528,7 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
         }
         setContent(fresh.content);
         setDuration(fresh.duration);
+        setRenewRequested(false);
         setSyncedContent(fresh.content);
         setSyncedDuration(fresh.duration);
         setRemoteSeen(fresh.content);
@@ -686,7 +700,9 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
 
   const contentIsMarkdown = hasMarkdown(content);
   const willRenderMarkdown = !canModify && !isNewSpace && contentIsMarkdown;
-  const showSkeleton = isLoading || (willRenderMarkdown && !markdownChunkReady);
+  const showSkeleton = isLoading || authLoading || (willRenderMarkdown && !markdownChunkReady);
+  const pageRef = useRef<HTMLDivElement>(null);
+  useSettle(pageRef, showSkeleton);
   const hasMenuItems = Boolean(space) || (Boolean(content) && contentIsMarkdown);
 
   const refreshLabel = isRefetching
@@ -809,7 +825,7 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
           duration?: number;
         } = {};
         if (content !== space!.content) updates.content = content;
-        if (duration !== space!.duration) updates.duration = duration;
+        if (hasUnsavedDuration) updates.duration = duration;
         if (Object.keys(updates).length > 0) {
           savedSpace = await updateSpace.mutateAsync(updates);
         }
@@ -835,12 +851,13 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
 
       setSyncedContent(content);
       setSyncedDuration(duration);
+      setRenewRequested(false);
 
       let dateInfo: string;
-      if (duration === 0) {
+      if (!savedSpace || savedSpace.duration === 0) {
         dateInfo = "forever";
       } else {
-        const expiresAt = new Date(Date.now() + duration * 60_000);
+        const expiresAt = new Date(savedSpace.expires_at);
         const time = format(expiresAt, "HH:mm");
         if (isToday(expiresAt)) {
           dateInfo = `until today at ${time}`;
@@ -921,7 +938,6 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
     });
   }
 
-  const existingFileCount = remoteFiles?.length ?? 0;
   const totalFileCount = existingFileCount + pendingFiles.length;
   const fileSlotsFull = totalFileCount >= MAX_FILES_PER_SPACE;
 
@@ -962,8 +978,8 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-6 py-8">
-      <AnimatePresence mode="wait">
+    <div ref={pageRef} className="relative mx-auto max-w-6xl px-6 py-8">
+      <AnimatePresence mode="popLayout" initial={false}>
         {showSkeleton ? (
           <motion.div
             key="skeleton"
@@ -972,61 +988,48 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
             animate="visible"
             exit="exit"
           >
-            <motion.div variants={staggerContainer} initial="hidden" animate="visible">
-              <div className="mb-10 flex items-center justify-between">
-                <div>
-                  <motion.div variants={fadeUp} transition={baseTransition}>
-                    <Skeleton className="mb-1.5 h-3 w-20" />
-                  </motion.div>
-                  <motion.div variants={fadeUp} transition={baseTransition}>
-                    <Skeleton className="h-9 w-40" />
-                  </motion.div>
-                </div>
-                <motion.div variants={fadeUp} transition={baseTransition}>
-                  <Skeleton className="h-14 w-40 rounded-lg" />
-                </motion.div>
+            <div className="mb-10 grid grid-cols-[minmax(0,1fr)_auto] gap-x-4">
+              <div className="col-span-2 mt-2 flex min-h-8 items-center sm:col-span-1">
+                <Skeleton className="h-3 w-24" />
               </div>
-              <div className="mb-10 grid gap-5 md:grid-cols-[1fr_320px]">
-                <motion.div variants={fadeUp} transition={baseTransition} className="rounded-lg bg-surface-container ring-1 ring-panel-edge p-6">
-                  <div className="mb-4 flex items-center gap-2">
-                    <Skeleton className="size-3.5 rounded" />
-                    <Skeleton className="h-4 w-20" />
-                  </div>
-                  <div className="space-y-2.5">
-                    <Skeleton className="h-3 w-full" />
-                    <Skeleton className="h-3 w-4/5" />
-                    <Skeleton className="h-3 w-3/5" />
-                  </div>
-                  <div className="mt-32 flex justify-end">
-                    <Skeleton className="h-11 w-40 rounded-sm" />
-                  </div>
-                </motion.div>
-                <motion.div variants={fadeUp} transition={baseTransition}>
-                  <Skeleton className="h-full min-h-50 rounded-lg" />
-                </motion.div>
-              </div>
-              <div>
-                <div className="mb-5 flex items-center justify-between">
-                  <motion.div variants={fadeUp} transition={baseTransition}>
-                    <Skeleton className="h-6 w-32" />
-                  </motion.div>
-                  <motion.div variants={fadeUp} transition={baseTransition}>
-                    <Skeleton className="h-8 w-16 rounded-md" />
-                  </motion.div>
+              <Skeleton className="col-start-1 row-start-2 h-9 w-40" />
+              <Skeleton className="col-start-2 row-start-2 h-9 w-36 self-center rounded-lg sm:row-span-2 sm:row-start-1 sm:h-15 sm:w-56 sm:self-end" />
+            </div>
+            <div className="mb-10 grid gap-5 md:grid-cols-[1fr_320px]">
+              <div data-settle-from="note" className="flex flex-col gap-2 rounded-lg bg-surface-container p-4 pt-2 ring-1 ring-panel-edge md:p-6">
+                <div className="mb-1.5 flex h-7 items-center gap-2">
+                  <Skeleton className="size-3.5 rounded bg-surface-container-high" />
+                  <Skeleton className="h-4 w-20 bg-surface-container-high" />
                 </div>
-                <motion.div variants={fadeUp} transition={baseTransition} className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-                  {Array.from({ length: 3 }).map((_, i) => (
-                    <div key={i} className="flex flex-col overflow-hidden rounded-lg">
-                      <Skeleton className="aspect-square" />
-                      <div className="space-y-1.5 p-3">
-                        <Skeleton className="h-3 w-3/4" />
-                        <Skeleton className="h-2 w-1/2" />
-                      </div>
+                <div className="min-h-32 space-y-2.5 md:min-h-48">
+                  <Skeleton className="h-3 w-full bg-surface-container-high" />
+                  <Skeleton className="h-3 w-4/5 bg-surface-container-high" />
+                  <Skeleton className="h-3 w-3/5 bg-surface-container-high" />
+                </div>
+                <Skeleton className="h-10 w-28 self-end rounded-sm bg-surface-container-high sm:w-40" />
+              </div>
+              <div data-settle-from="side" className="flex flex-col gap-3">
+                <Skeleton className="min-h-14 flex-1 rounded-lg" />
+                <Skeleton className="h-10.5 rounded-md" />
+              </div>
+            </div>
+            <div data-settle-from="files">
+              <div className="mb-5 flex h-8 items-center justify-between">
+                <Skeleton className="h-3 w-28" />
+                <Skeleton className="h-8 w-15 rounded-md" />
+              </div>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+                {Array.from({ length: 3 }).map((_, i) => (
+                  <div key={i} className="flex flex-col overflow-hidden rounded-lg max-sm:last:hidden">
+                    <Skeleton className="aspect-4/3" />
+                    <div className="space-y-1.5 p-3">
+                      <Skeleton className="h-3 w-3/4" />
+                      <Skeleton className="h-2 w-1/2" />
                     </div>
-                  ))}
-                </motion.div>
+                  </div>
+                ))}
               </div>
-            </motion.div>
+            </div>
           </motion.div>
         ) : requiresPassword ? (
           <motion.div
@@ -1068,8 +1071,8 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
             animate="visible"
             exit="exit"
           >
-            <motion.div variants={staggerContainer} initial="hidden" animate="visible">
-              <motion.div variants={fadeUp} transition={baseTransition} className="mb-10 grid grid-cols-[minmax(0,1fr)_auto] gap-x-4">
+            <div>
+              <div className="mb-10 grid grid-cols-[minmax(0,1fr)_auto] gap-x-4">
                 <div className="col-span-2 mt-2 flex min-h-8 items-center gap-2 sm:col-span-1">
                   <SpaceAccessMenu
                     isPrivate={isPrivate}
@@ -1113,15 +1116,18 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
                     countdown={countdown}
                     isSaved={Boolean(space)}
                     duration={duration}
-                    onDurationChange={canModify ? setDuration : undefined}
+                    onDurationChange={canModify ? handleDurationChange : undefined}
                     isAdmin={isAdminMode}
                     isAnon={isAnon}
+                    isGuestSpace={isGuestSpace}
+                    hasUnsavedDuration={hasUnsavedDuration}
                   />
                 </div>
-              </motion.div>
+              </div>
 
-              <motion.div variants={fadeUp} transition={baseTransition} className="mb-10 grid gap-5 md:grid-cols-[1fr_320px]">
+              <div className="mb-10 grid gap-5 md:grid-cols-[1fr_320px]">
                 <div
+                  data-settle="note"
                   className="relative flex min-w-0 flex-col gap-2 overflow-hidden rounded-lg bg-surface-container ring-1 ring-panel-edge p-4 pt-2 transition-shadow focus-within:ring-primary/30 md:p-6"
                   onClick={(e) => {
                     if (canModify && !(e.target as HTMLElement).closest("button")) {
@@ -1420,7 +1426,7 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
                   </div>
                 </div>
 
-                <div className="relative isolate flex min-w-0 flex-col gap-3">
+                <div data-settle="side" className="relative isolate flex min-w-0 flex-col gap-3">
                   <AnimatePresence>
                     {!canModify && !isNewSpace && (
                       <motion.div
@@ -1472,9 +1478,9 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
                     fullWidth
                   />
                 </div>
-              </motion.div>
+              </div>
 
-              <motion.div variants={fadeUp} transition={baseTransition}>
+              <div data-settle="files">
                 <div className="mb-5 flex items-center justify-between">
                   <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Stored Items</p>
                   <div className="flex items-center rounded-md bg-surface-container-high p-0.5">
@@ -1508,11 +1514,12 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
                   viewMode={fileViewMode}
                   uploading={isSaving}
                   spaceExists={Boolean(space)}
+                  expectedCount={space?.file_count}
                   willEmptySpace={willEmptyOnFileDelete}
                   onLastItemDeleted={handleDeleteEmptySpace}
                 />
-              </motion.div>
-            </motion.div>
+              </div>
+            </div>
           </motion.div>
         )}
       </AnimatePresence>

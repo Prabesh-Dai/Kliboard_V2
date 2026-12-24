@@ -143,6 +143,11 @@ export function AudioRecorder({ onRecorded, disabled, compact, fullWidth }: Audi
       chunksRef.current = [];
       cancelledRef.current = false;
 
+      startedAtRef.current = 0;
+      recorder.addEventListener("start", () => {
+        startedAtRef.current = performance.now();
+      });
+
       recorder.addEventListener("dataavailable", (e) => {
         if (e.data && e.data.size > 0) chunksRef.current.push(e.data);
       });
@@ -185,7 +190,6 @@ export function AudioRecorder({ onRecorded, disabled, compact, fullWidth }: Audi
         stop(true);
       });
 
-      startedAtRef.current = performance.now();
       recorder.start();
       setRecording(true);
       setElapsed(0);

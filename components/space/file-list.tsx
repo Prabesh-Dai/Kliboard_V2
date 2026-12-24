@@ -62,6 +62,7 @@ interface FileListProps {
   viewMode: "grid" | "list";
   uploading?: boolean;
   spaceExists?: boolean;
+  expectedCount?: number;
   willEmptySpace?: boolean;
   onLastItemDeleted?: () => Promise<void> | void;
 }
@@ -343,6 +344,7 @@ export function FileList({
   viewMode,
   uploading,
   spaceExists,
+  expectedCount = 3,
   willEmptySpace = false,
   onLastItemDeleted,
 }: FileListProps) {
@@ -442,20 +444,17 @@ export function FileList({
   }
 
 
-  if (isLoading && !pendingFiles.length) {
+  if (isLoading && !pendingFiles.length && expectedCount > 0) {
     if (!spaceExists) return null;
     return (
-      <motion.div
-        variants={screenFade}
-        initial="hidden"
-        animate="visible"
+      <div
         className={viewMode === "grid"
           ? "grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5"
           : "flex flex-col gap-2"
         }
       >
         {viewMode === "grid"
-          ? Array.from({ length: 3 }).map((_, i) => (
+          ? Array.from({ length: expectedCount }).map((_, i) => (
             <div key={i} className="flex flex-col overflow-hidden rounded-lg">
               <Skeleton className="aspect-4/3" />
               <div className="space-y-1.5 p-3">
@@ -464,10 +463,10 @@ export function FileList({
               </div>
             </div>
           ))
-          : Array.from({ length: 3 }).map((_, i) => (
+          : Array.from({ length: expectedCount }).map((_, i) => (
             <Skeleton key={i} className="h-16 rounded-lg" />
           ))}
-      </motion.div>
+      </div>
     );
   }
 
@@ -651,7 +650,6 @@ export function FileList({
                           <AudioPlayer
                             src={previewUrl}
                             variant="hero"
-                            caption={`${formatFileSize(file.size)} · ${uploading ? "uploading" : "pending"}`}
                           />
                         ) : (
                           <div className="flex aspect-4/3 items-center justify-center">
@@ -671,7 +669,7 @@ export function FileList({
                       <div className="relative p-3">
                         <p className="truncate font-heading text-xs font-medium">{file.name}</p>
                         <p className="text-[9px] uppercase tracking-wider text-muted-foreground">
-                          {uploading ? "uploading" : "pending"}
+                          {formatFileSize(file.size)} &middot; {uploading ? "uploading" : "pending"}
                         </p>
                       </div>
                     </motion.div>
@@ -769,7 +767,6 @@ export function FileList({
                         <AudioPlayer
                           src={file.signed_url}
                           variant="hero"
-                          caption={formatFileSize(file.size_bytes)}
                         />
                       ) : (
                         <div className="flex aspect-4/3 items-center justify-center">
@@ -779,7 +776,8 @@ export function FileList({
                     </div>
                     <div className="relative p-3">
                       <p className="truncate pr-20 font-heading text-xs font-medium">{file.filename}</p>
-                      <p className="text-[9px] uppercase tracking-wider text-muted-foreground">
+                      <p className="truncate pr-6 text-[9px] uppercase tracking-wider text-muted-foreground">
+                        {formatFileSize(file.size_bytes)} &middot;{" "}
                         {formatDistanceToNow(new Date(file.created_at), { addSuffix: true })}
                       </p>
                       <div className="absolute top-2 right-2" onClick={(e) => e.stopPropagation()}>

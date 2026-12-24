@@ -15,6 +15,10 @@
 # production
 /build
 
+# browser extension build output
+/extension/dist
+/extension/src/generated
+
 # misc
 .DS_Store
 *.pem

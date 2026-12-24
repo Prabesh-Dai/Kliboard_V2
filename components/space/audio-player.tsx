@@ -4,8 +4,18 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Play, Pause } from "lucide-react";
 import { iconSwap, DURATION, EASE_OUT } from "@/lib/animations";
+import { VolumeControl } from "@/components/space/volume-control";
+import { useVolumeStore } from "@/stores/volume-store";
 
 const WAVEFORM_BARS = 80;
+const END_HOLD_MS = 500;
+
+interface DecodedAudio {
+  peaks: number[];
+  duration: number;
+}
+
+const decodedBySrc = new Map<string, DecodedAudio>();
 
 function formatTime(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
@@ -14,7 +24,7 @@ function formatTime(seconds: number): string {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
-async function decodePeaks(src: string, bars: number, signal: AbortSignal): Promise<number[]> {
+async function decodeAudio(src: string, bars: number, signal: AbortSignal): Promise<DecodedAudio> {
   const res = await fetch(src, { signal });
   if (!res.ok) throw new Error(`Audio fetch failed: ${res.status}`);
   const buf = await res.arrayBuffer();
@@ -38,10 +48,19 @@ async function decodePeaks(src: string, bars: number, signal: AbortSignal): Prom
       out.push(peak);
       if (peak > max) max = peak;
     }
-    return max > 0 ? out.map((p) => Math.max(0.04, p / max)) : out;
+    return {
+      peaks: max > 0 ? out.map((p) => Math.max(0.04, p / max)) : out,
+      duration: audioBuf.duration,
+    };
   } finally {
     ctx.close().catch((err) => console.warn("AudioContext close failed", err));
   }
+}
+
+// A recording's file can state a length longer than its audio, or none at all
+function getPlayableDuration(stated: number, decoded?: number): number {
+  const known = [stated, decoded ?? 0].filter((d) => Number.isFinite(d) && d > 0);
+  return known.length ? Math.min(...known) : 0;
 }
 
 function Waveform({ peaks, className }: { peaks: number[]; className?: string }) {
@@ -79,11 +98,15 @@ export function AudioPlayer({ src, className, variant = "default", caption }: Au
   const playedClipRef = useRef<HTMLDivElement>(null);
   const [playing, setPlaying] = useState(false);
   const [current, setCurrent] = useState(0);
-  const [duration, setDuration] = useState(0);
+  const [statedDuration, setStatedDuration] = useState(0);
   const [scrubbing, setScrubbing] = useState(false);
-  const [decoded, setDecoded] = useState<{ src: string; peaks: number[] } | null>(null);
-  const peaks = decoded?.src === src ? decoded.peaks : null;
-  const probingDurationRef = useRef(false);
+  const [, setDecodedSrc] = useState<string | null>(null);
+  const decoded = decodedBySrc.get(src);
+  const peaks = decoded?.peaks ?? null;
+  const duration = getPlayableDuration(statedDuration, decoded?.duration);
+  const endHoldRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const level = useVolumeStore((state) => state.level);
+  const muted = useVolumeStore((state) => state.muted);
 
   function applyProgress(pct: number) {
     const clamped = Math.max(0, Math.min(100, pct));
@@ -95,11 +118,22 @@ export function AudioPlayer({ src, className, variant = "default", caption }: Au
   }
 
   useEffect(() => {
-    if (variant !== "hero") return;
+    const a = audioRef.current;
+    if (!a) return;
+    a.volume = level;
+    a.muted = muted;
+  }, [level, muted]);
+
+  useEffect(() => () => clearTimeout(endHoldRef.current), []);
+
+  useEffect(() => {
+    if (decodedBySrc.has(src)) return;
     const controller = new AbortController();
-    decodePeaks(src, WAVEFORM_BARS, controller.signal)
-      .then((p) => {
-        if (!controller.signal.aborted) setDecoded({ src, peaks: p });
+    decodeAudio(src, WAVEFORM_BARS, controller.signal)
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        decodedBySrc.set(src, result);
+        setDecodedSrc(src);
       })
       .catch((err) => {
         if ((err as Error)?.name !== "AbortError") {
@@ -107,7 +141,7 @@ export function AudioPlayer({ src, className, variant = "default", caption }: Au
         }
       });
     return () => controller.abort();
-  }, [src, variant]);
+  }, [src]);
 
   function togglePlay() {
     const a = audioRef.current;
@@ -124,7 +158,8 @@ export function AudioPlayer({ src, className, variant = "default", caption }: Au
   function seekToClientX(clientX: number) {
     const bar = barRef.current;
     const a = audioRef.current;
-    if (!bar || !a || !duration) return;
+    if (!bar || !a || !duration || !a.seekable.length) return;
+    clearTimeout(endHoldRef.current);
     const rect = bar.getBoundingClientRect();
     const pct = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
     a.currentTime = pct * duration;
@@ -171,44 +206,17 @@ export function AudioPlayer({ src, className, variant = "default", caption }: Au
     return () => cancelAnimationFrame(raf);
   }, [playing, scrubbing, duration]);
 
-  function handleDurationMeta(audio: HTMLAudioElement) {
-    const d = audio.duration;
-    if (Number.isFinite(d) && d > 0) {
-      setDuration(d);
-      return;
-    }
-    if (probingDurationRef.current) return;
-    probingDurationRef.current = true;
-    const onProbeTimeUpdate = () => {
-      const real = audio.duration;
-      if (Number.isFinite(real) && real > 0) {
-        audio.removeEventListener("timeupdate", onProbeTimeUpdate);
-        audio.removeEventListener("durationchange", onProbeDurationChange);
-        audio.currentTime = 0;
-        setDuration(real);
-        setCurrent(0);
-        probingDurationRef.current = false;
-      }
-    };
-    const onProbeDurationChange = () => {
-      const real = audio.duration;
-      if (Number.isFinite(real) && real > 0) {
-        audio.removeEventListener("timeupdate", onProbeTimeUpdate);
-        audio.removeEventListener("durationchange", onProbeDurationChange);
-        audio.currentTime = 0;
-        setDuration(real);
-        setCurrent(0);
-        probingDurationRef.current = false;
-      }
-    };
-    audio.addEventListener("timeupdate", onProbeTimeUpdate);
-    audio.addEventListener("durationchange", onProbeDurationChange);
-    try {
-      audio.currentTime = 1e101;
-    } catch (err) {
-      console.warn("Duration probe seek failed", err);
-      probingDurationRef.current = false;
-    }
+  function handleEnded() {
+    setPlaying(false);
+    setCurrent(duration);
+    applyProgress(100);
+    clearTimeout(endHoldRef.current);
+    endHoldRef.current = setTimeout(() => {
+      const a = audioRef.current;
+      if (a) a.currentTime = 0;
+      setCurrent(0);
+      applyProgress(0);
+    }, END_HOLD_MS);
   }
 
   const audioElement = (
@@ -218,16 +226,16 @@ export function AudioPlayer({ src, className, variant = "default", caption }: Au
       preload="auto"
       aria-label="Audio attachment"
       onTimeUpdate={(e) => {
-        if (!probingDurationRef.current) setCurrent(e.currentTarget.currentTime);
+        if (!e.currentTarget.ended) setCurrent(e.currentTarget.currentTime);
       }}
-      onLoadedMetadata={(e) => handleDurationMeta(e.currentTarget)}
-      onDurationChange={(e) => handleDurationMeta(e.currentTarget)}
-      onEnded={() => {
-        setPlaying(false);
-        setCurrent(0);
-      }}
+      onLoadedMetadata={(e) => setStatedDuration(e.currentTarget.duration)}
+      onDurationChange={(e) => setStatedDuration(e.currentTarget.duration)}
+      onEnded={handleEnded}
       onPause={() => setPlaying(false)}
-      onPlay={() => setPlaying(true)}
+      onPlay={() => {
+        clearTimeout(endHoldRef.current);
+        setPlaying(true);
+      }}
       onError={() => setPlaying(false)}
     />
   );
@@ -237,11 +245,11 @@ export function AudioPlayer({ src, className, variant = "default", caption }: Au
       <div
         ref={barRef}
         onPointerDown={(e) => {
-          if ((e.target as HTMLElement).closest("[data-play-button]")) return;
+          if ((e.target as HTMLElement).closest("[data-player-control]")) return;
           setScrubbing(true);
           seekToClientX(e.clientX);
         }}
-        className={`relative flex aspect-4/3 cursor-pointer select-none items-center justify-center overflow-hidden ${className ?? ""}`}
+        className={`@container relative flex aspect-4/3 cursor-pointer select-none items-center justify-center overflow-hidden ${className ?? ""}`}
       >
         {audioElement}
         {!peaks && (
@@ -268,7 +276,7 @@ export function AudioPlayer({ src, className, variant = "default", caption }: Au
         )}
         <button
           type="button"
-          data-play-button
+          data-player-control
           onClick={(e) => {
             e.stopPropagation();
             togglePlay();
@@ -295,13 +303,16 @@ export function AudioPlayer({ src, className, variant = "default", caption }: Au
           </AnimatePresence>
         </button>
         {caption && (
-          <p className="absolute bottom-2 left-3 z-10 font-mono text-[9px] uppercase tracking-wider text-muted-foreground">
+          <p className="absolute left-3 top-2 z-10 font-mono text-[9px] uppercase tracking-wider text-muted-foreground">
             {caption}
           </p>
         )}
-        <p className="absolute bottom-2 right-3 z-10 font-mono text-[10px] tabular-nums text-muted-foreground">
-          {formatTime(current)} / {formatTime(duration)}
-        </p>
+        <div className="absolute inset-x-3 bottom-1 z-10 flex h-6 items-center justify-between gap-2">
+          <VolumeControl className="-ml-1.5" sliderClassName="hidden w-14 shrink @[176px]:block" />
+          <p className="ml-auto shrink-0 font-mono text-[10px] tabular-nums text-muted-foreground">
+            {formatTime(current)} / {formatTime(duration)}
+          </p>
+        </div>
       </div>
     );
   }
@@ -357,6 +368,7 @@ export function AudioPlayer({ src, className, variant = "default", caption }: Au
           style={{ left: "calc(0% - 6px)" }}
         />
       </div>
+      <VolumeControl className="-my-1 -mr-1" sliderClassName="hidden w-20 shrink-0 @[260px]:block" />
     </div>
   );
 }

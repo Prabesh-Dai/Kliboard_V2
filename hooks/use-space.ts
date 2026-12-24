@@ -62,6 +62,7 @@ export function useSpace(name: string, options?: { enabled?: boolean }) {
       const age = Date.now() - query.state.dataUpdatedAt;
       return age > FOCUS_REFETCH_MIN_INTERVAL_MS ? "always" : false;
     },
+    refetchOnReconnect: (query) => (query.state.error as SpaceError | null)?.status !== 404,
     retry: (failureCount, error) => {
       const err = error as SpaceError;
       if (

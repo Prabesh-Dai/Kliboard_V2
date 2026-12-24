@@ -26,7 +26,6 @@ import { createClient } from "@/lib/supabase/client";
 import {
   fadeUp,
   fadeIn,
-  staggerContainer,
   screenFade,
   baseTransition,
 } from "@/lib/animations";
@@ -87,52 +86,22 @@ export default function DashboardPage() {
     }
   }
 
-  if (authLoading) {
-    return (
-      <motion.div
-        variants={screenFade}
-        initial="hidden"
-        animate="visible"
-        className="mx-auto max-w-6xl space-y-4 px-6 py-8"
-      >
-        <Skeleton className="h-8 w-48" />
-        <Skeleton className="h-16 w-full" />
-        <Skeleton className="h-16 w-full" />
-      </motion.div>
-    );
-  }
-
-  if (!user) return null;
+  if (!authLoading && !user) return null;
 
   return (
-    <div className="mx-auto max-w-6xl px-6 py-8">
-      <motion.div
-        variants={fadeUp}
-        initial="hidden"
-        animate="visible"
-        transition={baseTransition}
-        className="mb-8 flex items-center justify-between"
-      >
+    <div className="relative mx-auto max-w-6xl px-6 py-8">
+      <div className="mb-8 flex items-center justify-between">
         <h1 className="font-heading text-2xl font-medium tracking-tight">My Spaces</h1>
         <Button nativeButton={false} render={<Link href="/" />}>
           Create Space
         </Button>
-      </motion.div>
+      </div>
 
-      <AnimatePresence mode="wait">
-        {isLoading ? (
-          <motion.div
-            key="loading"
-            variants={staggerContainer}
-            initial="hidden"
-            animate="visible"
-            exit="exit"
-            className="space-y-4"
-          >
+      <AnimatePresence mode="popLayout" initial={false}>
+        {authLoading || isLoading ? (
+          <motion.div key="loading" variants={screenFade} exit="exit" className="space-y-2">
             {Array.from({ length: 3 }).map((_, i) => (
-              <motion.div key={i} variants={fadeUp} transition={baseTransition}>
-                <Skeleton className="h-20 w-full rounded-lg" />
-              </motion.div>
+              <Skeleton key={i} className="h-28 w-full rounded-lg" />
             ))}
           </motion.div>
         ) : !spaces?.length ? (
@@ -150,14 +119,14 @@ export default function DashboardPage() {
         ) : (
           <motion.div
             key="list"
-            variants={staggerContainer}
+            variants={screenFade}
             initial="hidden"
             animate="visible"
             exit="exit"
             className="space-y-2"
           >
-            <AnimatePresence>
-              {spaces.map((space, index) => {
+            <AnimatePresence initial={false}>
+              {spaces.map((space) => {
                 const expired = new Date(space.expires_at) < new Date();
                 return (
                   <motion.div
@@ -166,7 +135,7 @@ export default function DashboardPage() {
                     initial="hidden"
                     animate="visible"
                     exit="exit"
-                    transition={{ ...baseTransition, delay: index * 0.03 }}
+                    transition={baseTransition}
                     layout
                     className="group relative flex items-center justify-between rounded-lg bg-surface-container p-5 ring-1 ring-panel-edge transition-colors hover:bg-surface-container-high"
                   >

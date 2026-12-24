@@ -24,6 +24,7 @@ interface DurationPickerProps {
   onOpenChange?: (open: boolean) => void;
   isAdmin?: boolean;
   isAnon?: boolean;
+  isGuestSpace?: boolean;
 }
 
 export function DurationPicker({
@@ -35,6 +36,7 @@ export function DurationPicker({
   onOpenChange,
   isAdmin: isAdminUser,
   isAnon,
+  isGuestSpace,
 }: DurationPickerProps) {
   const options = isAdminUser ? ADMIN_DURATION_OPTIONS : DURATION_OPTIONS;
   const selectedLabel =
@@ -64,10 +66,11 @@ export function DurationPicker({
       </SelectTrigger>
       <SelectContent alignItemWithTrigger={false}>
         {(() => {
-          const activeOptions = isAnon
+          const isLimited = isAnon || isGuestSpace;
+          const activeOptions = isLimited
             ? options.filter((o) => o.value <= MAX_ANON_DURATION_MINUTES)
             : options;
-          const lockedOptions = isAnon
+          const lockedOptions = isLimited
             ? options.filter((o) => o.value > MAX_ANON_DURATION_MINUTES)
             : [];
           return (
@@ -90,7 +93,7 @@ export function DurationPicker({
                     <span>{option.label}</span>
                     <span className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-muted-foreground">
                       <Lock />
-                      Sign in
+                      {isAnon ? "Sign in" : "Guest space"}
                     </span>
                   </span>
                 </SelectItem>

@@ -2,13 +2,13 @@
 
 import { useState } from "react";
 import Link, { useLinkStatus } from "next/link";
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { format } from "date-fns";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useRecentSpaces, useAllRecentSpaces } from "@/hooks/use-space";
 import { useAuth } from "@/components/auth-provider";
 import { useLastSpaceName } from "@/stores/last-space-store";
-import { fadeUp, baseTransition } from "@/lib/animations";
+import { screenFade } from "@/lib/animations";
 import { FileText, Paperclip, FolderOpen, CircleDashed, Lock, LockOpen, Loader2 } from "lucide-react";
 import {
   Dialog,
@@ -137,41 +137,55 @@ export function RecentSpacesGrid() {
 
   return (
     <>
-      <div className="min-h-28">
-        {isLoading ? (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {Array.from({ length: 3 }).map((_, i) => (
-              <Skeleton key={i} className="h-28 rounded-lg" />
-            ))}
-          </div>
-        ) : error || !gridSpaces.length ? (
-          <div className="flex min-h-28 items-center justify-center">
-            <p className="text-[10px] uppercase tracking-[0.25em] text-muted-foreground">No recently visited spaces</p>
-          </div>
-        ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {gridSpaces.map((space, index) => {
-              const isExtra = index === GRID_LIMIT;
-              if (isExtra && !mobileNeedsExtra) return null;
-              const visibility =
-                index === lastUsedIndex ? "max-md:hidden" : isExtra ? "md:hidden" : undefined;
-              return (
-                <motion.div
-                  key={space.id}
-                  variants={fadeUp}
-                  initial="hidden"
-                  animate="visible"
-                  transition={{ ...baseTransition, delay: index * 0.03 }}
-                  className={visibility}
-                >
-                  <Link href={`/space/${space.name}`}>
-                    <SpaceCard space={space} showLock={showLock} />
-                  </Link>
-                </motion.div>
-              );
-            })}
-          </div>
-        )}
+      <div className="relative min-h-28">
+        <AnimatePresence mode="popLayout" initial={false}>
+          {isLoading ? (
+            <motion.div
+              key="skeleton"
+              variants={screenFade}
+              exit="exit"
+              className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+            >
+              {Array.from({ length: 3 }).map((_, i) => (
+                <Skeleton key={i} className="h-19 rounded-lg" />
+              ))}
+            </motion.div>
+          ) : error || !gridSpaces.length ? (
+            <motion.div
+              key="empty"
+              variants={screenFade}
+              initial="hidden"
+              animate="visible"
+              exit="exit"
+              className="flex min-h-28 items-center justify-center"
+            >
+              <p className="text-[10px] uppercase tracking-[0.25em] text-muted-foreground">No recently visited spaces</p>
+            </motion.div>
+          ) : (
+            <motion.div
+              key="grid"
+              variants={screenFade}
+              initial="hidden"
+              animate="visible"
+              exit="exit"
+              className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+            >
+              {gridSpaces.map((space, index) => {
+                const isExtra = index === GRID_LIMIT;
+                if (isExtra && !mobileNeedsExtra) return null;
+                const visibility =
+                  index === lastUsedIndex ? "max-md:hidden" : isExtra ? "md:hidden" : undefined;
+                return (
+                  <div key={space.id} className={visibility}>
+                    <Link href={`/space/${space.name}`}>
+                      <SpaceCard space={space} showLock={showLock} />
+                    </Link>
+                  </div>
+                );
+              })}
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
       {hasMore && (
