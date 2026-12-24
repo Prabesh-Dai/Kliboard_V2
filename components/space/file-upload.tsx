@@ -166,13 +166,12 @@ export function FileUpload({ onFilesSelected, maxFiles, pendingFiles = [], onRem
         setDragging(true);
       }}
       onDragLeave={() => setDragging(false)}
-      className={`relative flex flex-1 flex-col overflow-hidden rounded-lg bg-surface-container transition-colors md:bg-surface-container-low ${
-        disabled
-          ? "border-0"
-          : dragging
-            ? "border border-dashed border-primary/40 bg-primary/5"
-            : "border border-dashed border-panel-edge md:border-ghost-border"
-      } ${pendingFiles.length > 0 ? "p-4" : "p-3 md:items-center md:justify-center md:p-6 md:text-center"}`}
+      className={`relative flex flex-1 flex-col overflow-hidden rounded-lg bg-surface-container transition-colors md:bg-surface-container-low ${disabled
+        ? "border-0"
+        : dragging
+          ? "border border-dashed border-primary/40 bg-primary/5"
+          : "border border-dashed border-panel-edge md:border-ghost-border"
+        } ${pendingFiles.length > 0 ? "p-4" : "p-3 md:items-center md:justify-center md:p-6 md:text-center"}`}
     >
       {dragging && pendingFiles.length > 0 && (
         <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 rounded-lg bg-surface-container/90 backdrop-blur-[2px] md:bg-surface-container-low/90">
@@ -238,20 +237,18 @@ export function FileUpload({ onFilesSelected, maxFiles, pendingFiles = [], onRem
                         onKeyDown={
                           canPreview
                             ? (e) => {
-                                if (e.key === "Enter" || e.key === " ") {
-                                  e.preventDefault();
-                                  openPreview(pending);
-                                }
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                openPreview(pending);
                               }
+                            }
                             : undefined
                         }
-                        className={`relative overflow-hidden rounded-md outline-none ${
-                          canPreview ? "cursor-pointer focus-visible:ring-2 focus-visible:ring-primary/60" : ""
-                        } ${isAudio ? "" : "aspect-4/3"} ${
-                          hasError
+                        className={`relative overflow-hidden rounded-md outline-none ${canPreview ? "cursor-pointer focus-visible:ring-2 focus-visible:ring-primary/60" : ""
+                          } ${isAudio ? "" : "aspect-4/3"} ${hasError
                             ? "bg-destructive/10 ring-1 ring-destructive/40"
                             : "bg-surface-container-high/50"
-                        }`}
+                          }`}
                       >
                         {isAudio ? (
                           <AudioPlayer src={previewUrl} variant="hero" caption={formatFileSize(file.size)} />
@@ -346,11 +343,11 @@ export function FileUpload({ onFilesSelected, maxFiles, pendingFiles = [], onRem
           </div>
           <Upload
             strokeWidth={4}
-            className="pointer-events-none absolute inset-0 m-auto hidden size-36 text-foreground opacity-[0.06] md:block"
+            className="pointer-events-none absolute inset-0 m-auto hidden size-36 text-foreground opacity-[0.02] md:block"
           />
           <div className="relative hidden flex-col items-center md:flex">
             <p className="font-heading text-sm font-medium">Upload Files</p>
-            <p className="mt-1.5 text-xs font-normal text-muted-foreground/60">Drag. Drop. Paste.</p>
+            <p className="mt-1.5 text-xs font-normal text-muted-foreground/60">Drag and Drop or Paste</p>
             <div aria-hidden className="mt-3 h-px w-16 bg-foreground/15" />
             <button
               type="button"
@@ -396,9 +393,8 @@ export function FileUpload({ onFilesSelected, maxFiles, pendingFiles = [], onRem
                         alt={activePreview.file.name}
                         onLoad={() => setMediaStatus("ready")}
                         onError={() => setMediaStatus("error")}
-                        className={`mx-auto max-h-[72dvh] w-auto rounded-md object-contain ${
-                          reduceMotion ? "" : "transition-opacity duration-200"
-                        } ${mediaStatus === "ready" ? "opacity-100" : "opacity-0"}`}
+                        className={`mx-auto max-h-[72dvh] w-auto rounded-md object-contain ${reduceMotion ? "" : "transition-opacity duration-200"
+                          } ${mediaStatus === "ready" ? "opacity-100" : "opacity-0"}`}
                       />
                     )}
                   </div>
