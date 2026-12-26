@@ -7,7 +7,6 @@ import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { ServiceWorkerRegister } from "@/components/layout/service-worker-register";
 import { SPLASH_SCREENS } from "@/lib/brand/splash-screens";
-import { LAST_SPACE_HTML_CLASS, LAST_SPACE_STORAGE_KEY } from "@/lib/constants";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-sans" });
 const spaceGrotesk = Space_Grotesk({
@@ -113,11 +112,6 @@ export default function RootLayout({
         <script
           dangerouslySetInnerHTML={{
             __html: `(function(){try{var t='dark';var raw=localStorage.getItem('kliboard-theme');var pref=raw?JSON.parse(raw).state.theme:'system';if(pref==='light'){t='light';}else if(pref==='dark'){t='dark';}else{t=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}if(t==='dark'){document.documentElement.classList.add('dark');}}catch(e){if(window.matchMedia('(prefers-color-scheme: dark)').matches){document.documentElement.classList.add('dark');}}})();`,
-          }}
-        />
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `(function(){var c=document.documentElement.classList;try{var r=localStorage.getItem('${LAST_SPACE_STORAGE_KEY}');if(r&&JSON.parse(r).state.name){c.add('${LAST_SPACE_HTML_CLASS}');}}catch(e){c.remove('${LAST_SPACE_HTML_CLASS}');}})();`,
           }}
         />
         <style

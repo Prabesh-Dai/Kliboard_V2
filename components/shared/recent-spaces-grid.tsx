@@ -7,7 +7,6 @@ import { format } from "date-fns";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useRecentSpaces, useAllRecentSpaces } from "@/hooks/use-space";
 import { useAuth } from "@/components/auth-provider";
-import { useLastSpaceName } from "@/stores/last-space-store";
 import { screenFade } from "@/lib/animations";
 import { FileText, Paperclip, FolderOpen, CircleDashed, Lock, LockOpen, Loader2 } from "lucide-react";
 import {
@@ -127,10 +126,7 @@ export function RecentSpacesGrid() {
   const showLock = Boolean(user);
   const [open, setOpen] = useState(false);
   const { data: allSpaces, isLoading: allLoading } = useAllRecentSpaces(open);
-  const lastSpaceName = useLastSpaceName();
-  const gridSpaces = spaces?.slice(0, GRID_LIMIT + 1) ?? [];
-  const lastUsedIndex = gridSpaces.findIndex((space) => space.name === lastSpaceName);
-  const mobileNeedsExtra = lastUsedIndex !== -1 && lastUsedIndex < GRID_LIMIT;
+  const gridSpaces = spaces?.slice(0, GRID_LIMIT) ?? [];
   const hasMore = !isLoading && spaces && spaces.length >= GRID_LIMIT;
 
   const dialogSpaces = allSpaces ?? spaces;
@@ -170,19 +166,13 @@ export function RecentSpacesGrid() {
               exit="exit"
               className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
             >
-              {gridSpaces.map((space, index) => {
-                const isExtra = index === GRID_LIMIT;
-                if (isExtra && !mobileNeedsExtra) return null;
-                const visibility =
-                  index === lastUsedIndex ? "max-md:hidden" : isExtra ? "md:hidden" : undefined;
-                return (
-                  <div key={space.id} className={visibility}>
-                    <Link href={`/${space.name}`}>
-                      <SpaceCard space={space} showLock={showLock} />
-                    </Link>
-                  </div>
-                );
-              })}
+              {gridSpaces.map((space) => (
+                <div key={space.id}>
+                  <Link href={`/${space.name}`}>
+                    <SpaceCard space={space} showLock={showLock} />
+                  </Link>
+                </div>
+              ))}
             </motion.div>
           )}
         </AnimatePresence>

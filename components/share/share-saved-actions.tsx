@@ -5,7 +5,6 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { Link as LinkIcon } from "lucide-react";
 import { addAnonClaim } from "@/lib/anon-claims";
-import { useLastSpaceStore } from "@/stores/last-space-store";
 import { SHARE_CLAIM_COOKIE } from "@/lib/constants";
 
 function takeShareClaim(spaceName: string): string | null {
@@ -24,13 +23,10 @@ function takeShareClaim(spaceName: string): string | null {
 }
 
 export function ShareSavedActions({ name }: { name: string }) {
-  const setLastSpace = useLastSpaceStore((state) => state.setLastSpace);
-
   useEffect(() => {
     const token = takeShareClaim(name);
     if (token) addAnonClaim(name, token);
-    setLastSpace(name);
-  }, [name, setLastSpace]);
+  }, [name]);
 
   async function handleCopyLink() {
     try {

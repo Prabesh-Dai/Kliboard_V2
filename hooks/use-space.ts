@@ -54,11 +54,10 @@ async function fetchSpace(name: string): Promise<Space> {
 
 const FOCUS_REFETCH_MIN_INTERVAL_MS = 10_000;
 
-export function useSpace(name: string, options?: { enabled?: boolean }) {
+export function useSpace(name: string) {
   return useQuery({
     queryKey: ["space", name],
     queryFn: () => fetchSpace(name),
-    enabled: options?.enabled ?? true,
     refetchOnWindowFocus: (query) => {
       if (query.state.data === undefined) return false;
       const age = Date.now() - query.state.dataUpdatedAt;
@@ -221,7 +220,7 @@ export function useRecentSpaces() {
   return useQuery({
     queryKey: ["recent-spaces"],
     queryFn: async () => {
-      const res = await fetch("/api/spaces/recent?limit=7");
+      const res = await fetch("/api/spaces/recent?limit=6");
       if (!res.ok) throw await toSpaceError(res, "Couldn't load recent spaces");
       return res.json() as Promise<RecentSpace[]>;
     },

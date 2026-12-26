@@ -87,8 +87,6 @@ export const AUDIO_MIME_TYPES = [
   "audio/x-wav",
 ];
 
-export const LAST_SPACE_STORAGE_KEY = "kliboard-last-space";
-export const LAST_SPACE_HTML_CLASS = "has-last-space";
 export const VOLUME_STORAGE_KEY = "kliboard-volume";
 
 export const CLIPBOARD_BAR_STORAGE_KEY = "kliboard-clipboard-bar";

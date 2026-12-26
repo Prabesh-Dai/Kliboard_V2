@@ -89,7 +89,6 @@ import {
   IMAGE_COPY_MESSAGES,
 } from "@/lib/clipboard";
 import { hasMarkdown } from "@/lib/markdown";
-import { useLastSpaceStore } from "@/stores/last-space-store";
 import { MAX_FILES_PER_SPACE, MAX_CONTENT_LENGTH, IMAGE_MIME_TYPES } from "@/lib/constants";
 import {
   fadeUp,
@@ -193,7 +192,6 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
   const [copied, showCopied] = useCopied();
   const [saveButtonElement, setSaveButtonElement] = useState<HTMLDivElement | null>(null);
   const reduceMotion = useReducedMotion();
-  const setLastSpace = useLastSpaceStore((state) => state.setLastSpace);
 
   useEffect(() => {
     const el = nameRef.current;
@@ -320,11 +318,6 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
     const id = setTimeout(() => setAreFilesOverdue(true), MAX_FILES_WAIT_MS);
     return () => clearTimeout(id);
   }, [isSpaceLoaded]);
-
-  const savedSpaceName = space?.name;
-  useEffect(() => {
-    if (savedSpaceName) setLastSpace(savedSpaceName);
-  }, [savedSpaceName, setLastSpace]);
 
   useEffect(() => {
     if (is404) {

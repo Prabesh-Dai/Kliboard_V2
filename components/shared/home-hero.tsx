@@ -1,6 +1,5 @@
 import { SpaceEditor } from "@/components/space/space-editor";
 import { RecentSpacesGrid } from "@/components/shared/recent-spaces-grid";
-import { LastUsedCard } from "@/components/shared/last-used-card";
 
 export function HomeHero() {
   return (
@@ -13,9 +12,7 @@ export function HomeHero() {
         <SpaceEditor />
       </div>
 
-      <LastUsedCard />
-
-      <div className="animate-enter animate-enter-3 mt-28 w-full max-w-3xl pb-16 max-md:[.has-last-space_&]:mt-10">
+      <div className="animate-enter animate-enter-3 mt-28 w-full max-w-3xl pb-16">
         <p className="mb-8 text-[10px] uppercase tracking-[0.25em] text-muted-foreground">
           recently visited
         </p>
