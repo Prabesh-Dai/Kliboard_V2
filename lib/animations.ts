@@ -1,6 +1,8 @@
 import type { Transition, Variants } from "motion/react";
 
 export const EASE_OUT = [0.22, 1, 0.36, 1] as const;
+// For whole-page reveals: a slow start hides a late first frame
+export const EASE_GENTLE = [0.33, 0, 0.2, 1] as const;
 
 export const DURATION = {
   fast: 0.15,
@@ -25,6 +27,12 @@ export const fadeIn: Variants = {
   hidden: { opacity: 0 },
   visible: { opacity: 1 },
   exit: { opacity: 0 },
+};
+
+export const iconFade: Variants = {
+  hidden: { opacity: 0, scale: 0.8 },
+  visible: { opacity: 1, scale: 1, transition: { duration: DURATION.slow, ease: EASE_OUT } },
+  exit: { opacity: 0, transition: { duration: DURATION.fast } },
 };
 
 export const fileItemVariants: Variants = {
@@ -57,6 +65,19 @@ export const screenFade: Variants = {
   hidden: { opacity: 0 },
   visible: { opacity: 1, transition: { duration: DURATION.slow, ease: EASE_OUT } },
   exit: { opacity: 0, transition: { duration: DURATION.fast, ease: EASE_OUT } },
+};
+
+// Starts just above zero: browsers skip drawing fully transparent content, then stall when it appears
+export const screenReveal: Variants = {
+  hidden: { opacity: 0.01, transition: { duration: 0 } },
+  visible: { opacity: 1, transition: { duration: DURATION.medium, ease: EASE_GENTLE } },
+  exit: { opacity: 0, transition: { duration: DURATION.medium, ease: EASE_GENTLE } },
+};
+
+export const stripReveal: Variants = {
+  hidden: { opacity: 0, height: 0, marginBottom: "-0.5rem" },
+  visible: { opacity: 1, height: "auto", marginBottom: 0 },
+  exit: { opacity: 0, height: 0, marginBottom: "-0.5rem" },
 };
 
 export const switchVariants: Variants = {

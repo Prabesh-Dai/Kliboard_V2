@@ -21,6 +21,7 @@ interface Space {
 export type SpaceError = Error & {
   status?: number;
   requiresPassword?: boolean;
+  requiresSignIn?: boolean;
 };
 
 export async function toSpaceError(res: Response, fallback: string): Promise<SpaceError> {
@@ -33,6 +34,7 @@ export async function toSpaceError(res: Response, fallback: string): Promise<Spa
   ) as SpaceError;
   error.status = res.status;
   error.requiresPassword = Boolean(data.requires_password);
+  error.requiresSignIn = Boolean(data.requires_sign_in);
   return error;
 }
 

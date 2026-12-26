@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useEffect, useEffectEvent, useRef, lazy, Suspense } from "react";
+import { useState, useCallback, useEffect, useEffectEvent, useRef } from "react";
 import { toast } from "sonner";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { format, isToday, isTomorrow } from "date-fns";
@@ -56,15 +56,10 @@ import { FileUpload } from "@/components/space/file-upload";
 import { FileList } from "@/components/space/file-list";
 import type { PendingFile } from "@/components/space/file-list";
 import { AudioRecorder } from "@/components/space/audio-recorder";
-const MarkdownRenderer = lazy(() => import("@/components/space/markdown-renderer").then((m) => ({ default: m.MarkdownRenderer })));
+import { markdownRendererChunk, noteEditorChunk } from "@/components/space/note-chunks";
+import type { NoteEditorHandle } from "@/components/space/note-editor";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -76,12 +71,15 @@ import {
 } from "@/components/ui/alert-dialog";
 import { DeletionCountdown } from "@/components/space/deletion-countdown";
 import { DetectedLinks } from "@/components/space/detected-links";
+import { SaveButton, type SaveState } from "@/components/space/save-button";
+import { CopyLinkRow } from "@/components/space/copy-link-row";
 import { SpaceAccessMenu } from "@/components/space/space-access-menu";
 import { SetPasswordDialog } from "@/components/space/set-password-dialog";
 import { SpacePasswordDialog } from "@/components/space/space-password-dialog";
 import { ClipboardBar } from "@/components/space/clipboard-bar";
 import { ChangeWash } from "@/components/space/change-wash";
 import { useCopied } from "@/hooks/use-copied";
+import { useReveal } from "@/hooks/use-reveal";
 import { useSettle } from "@/hooks/use-settle";
 import { getChangedLines, type WashLine } from "@/lib/changed-lines";
 import {
@@ -90,12 +88,15 @@ import {
   CLIPBOARD_READ_MESSAGES,
   IMAGE_COPY_MESSAGES,
 } from "@/lib/clipboard";
+import { hasMarkdown } from "@/lib/markdown";
 import { useLastSpaceStore } from "@/stores/last-space-store";
 import { MAX_FILES_PER_SPACE, MAX_CONTENT_LENGTH, IMAGE_MIME_TYPES } from "@/lib/constants";
 import {
   fadeUp,
   fadeIn,
   screenFade,
+  screenReveal,
+  stripReveal,
   switchVariants,
   baseTransition,
   EASE_OUT,
@@ -112,32 +113,19 @@ import {
   Download,
   Link,
   Check,
-  X,
   Loader2,
   KeyRound,
   Copy,
   ClipboardPaste,
 } from "lucide-react";
 
+const MAX_FILES_WAIT_MS = 3000;
+
 const HEADER_ACTION_CLASS =
   "flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1 text-[10px] uppercase tracking-wider text-muted-foreground transition-all hover:bg-surface-container-high hover:text-foreground active:scale-95 active:bg-primary/25 active:duration-0 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-muted-foreground";
 
-const MD_PATTERNS = [
-  /^#{1,6}\s/m,
-  /\*\*.+?\*\*/,
-  /\[.+?\]\(.+?\)/,
-  /^[-*+]\s/m,
-  /^\d+\.\s/m,
-  /^```/m,
-  /^>\s/m,
-  /^---$/m,
-  /!\[.*?\]\(.*?\)/,
-  /\|.+\|.+\|/,
-];
-
-function hasMarkdown(text: string): boolean {
-  return MD_PATTERNS.some((p) => p.test(text));
-}
+const MENU_ACTION_CLASS =
+  "flex cursor-pointer items-center gap-1 whitespace-nowrap py-1.5 text-[10px] uppercase tracking-wider text-muted-foreground transition-colors hover:text-foreground active:text-foreground disabled:cursor-not-allowed disabled:opacity-60";
 
 function describeFileFailures(failedErrors: Map<string, string>): string {
   const reasons = Array.from(new Set(failedErrors.values()));
@@ -177,14 +165,16 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
   const [menuOpen, setMenuOpen] = useState(false);
   const statusTimeout = useRef<ReturnType<typeof setTimeout>>(undefined);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const noteEditorRef = useRef<NoteEditorHandle>(null);
+  const [isRawText, setIsRawText] = useState(false);
   const nameRef = useRef<HTMLHeadingElement>(null);
   const [nameClipped, setNameClipped] = useState(false);
   const [nameExpanded, setNameExpanded] = useState(false);
-  const [previewOpen, setPreviewOpen] = useState(false);
-  const [shareCopied, setShareCopied] = useState(false);
-  const shareTimeout = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const printRef = useRef<HTMLDivElement>(null);
+  const [linkCopied, showLinkCopied] = useCopied();
   const [confirmEmptyDelete, setConfirmEmptyDelete] = useState(false);
-  const [markdownChunkReady, setMarkdownChunkReady] = useState(false);
+  const noteEditor = noteEditorChunk.useChunk();
+  const markdownRenderer = markdownRendererChunk.useChunk();
   const [pendingPrivate, setPendingPrivate] = useState(false);
   const [pendingPassword, setPendingPassword] = useState<string | null>(null);
   const [passwordDialogOpen, setPasswordDialogOpen] = useState(false);
@@ -204,21 +194,6 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
   const [saveButtonElement, setSaveButtonElement] = useState<HTMLDivElement | null>(null);
   const reduceMotion = useReducedMotion();
   const setLastSpace = useLastSpaceStore((state) => state.setLastSpace);
-
-  useEffect(() => {
-    let cancelled = false;
-    import("@/components/space/markdown-renderer")
-      .then(() => {
-        if (!cancelled) setMarkdownChunkReady(true);
-      })
-      .catch((err) => {
-        console.error("Failed to preload markdown renderer", err);
-        if (!cancelled) setMarkdownChunkReady(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   useEffect(() => {
     const el = nameRef.current;
@@ -245,9 +220,10 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
   const unlockSpace = useUnlockSpace(name);
   const setVisibility = useSetSpaceVisibility(name);
   const batchUpload = useBatchFileUpload();
-  const { data: remoteFiles } = useSpaceFileList(name, {
+  const filesQuery = useSpaceFileList(name, {
     enabled: !is404 && !requiresPassword,
   });
+  const { data: remoteFiles } = filesQuery;
   const firstImageUrl =
     remoteFiles?.find(
       (file) => IMAGE_MIME_TYPES.includes(file.mime_type) && file.signed_url
@@ -336,6 +312,14 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
     const id = setTimeout(() => setWash(null), 2000);
     return () => clearTimeout(id);
   }, [wash]);
+
+  const [areFilesOverdue, setAreFilesOverdue] = useState(false);
+  const isSpaceLoaded = Boolean(space);
+  useEffect(() => {
+    if (!isSpaceLoaded) return;
+    const id = setTimeout(() => setAreFilesOverdue(true), MAX_FILES_WAIT_MS);
+    return () => clearTimeout(id);
+  }, [isSpaceLoaded]);
 
   const savedSpaceName = space?.name;
   useEffect(() => {
@@ -679,9 +663,9 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
   }
 
   function handleDownloadPdf() {
-    const el = document.getElementById("md-preview-print");
-    if (!el) {
-      toast.error("Open preview first to download as PDF");
+    const rendered = printRef.current?.innerHTML;
+    if (!rendered) {
+      toast.error("Couldn't make the PDF. Try again");
       return;
     }
     const printWindow = window.open("", "_blank");
@@ -690,7 +674,7 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
       return;
     }
     const title = space?.name ?? decodeURIComponent(name);
-    printWindow.document.write(`<!DOCTYPE html><html><head><title>${title}</title><style>body{font-family:system-ui,sans-serif;max-width:800px;margin:2rem auto;padding:0 1rem;color:#1c1c1c;line-height:1.6}h1,h2,h3,h4,h5,h6{margin-top:1.5em;margin-bottom:0.5em}pre{background:#f5f5f4;padding:1rem;border-radius:4px;overflow-x:auto}code{background:#f5f5f4;padding:0.15em 0.4em;border-radius:3px;font-size:0.9em}pre code{background:none;padding:0}blockquote{border-left:3px solid #ccc;margin-left:0;padding-left:1rem;color:#666}table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:0.5rem;text-align:left}img{max-width:100%}@media print{body{margin:0;padding:0}}</style></head><body>${el.innerHTML}</body></html>`);
+    printWindow.document.write(`<!DOCTYPE html><html><head><title>${title}</title><style>body{font-family:system-ui,sans-serif;max-width:800px;margin:2rem auto;padding:0 1rem;color:#1c1c1c;line-height:1.6}h1,h2,h3,h4,h5,h6{margin-top:1.5em;margin-bottom:0.5em}pre{background:#f5f5f4;padding:1rem;border-radius:4px;overflow-x:auto}code{background:#f5f5f4;padding:0.15em 0.4em;border-radius:3px;font-size:0.9em}pre code{background:none;padding:0}blockquote{border-left:3px solid #ccc;margin-left:0;padding-left:1rem;color:#666}table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:0.5rem;text-align:left}img{max-width:100%}@media print{body{margin:0;padding:0}}</style></head><body>${rendered}</body></html>`);
     printWindow.document.close();
     printWindow.addEventListener("load", () => {
       printWindow.print();
@@ -699,12 +683,44 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
   }
 
   const contentIsMarkdown = hasMarkdown(content);
-  const willRenderMarkdown = !canModify && !isNewSpace && contentIsMarkdown;
-  const showSkeleton = isLoading || authLoading || (willRenderMarkdown && !markdownChunkReady);
+  const latestText = space && prevSpaceId !== space.id ? space.content : content;
+  const willRenderMarkdown = !canModify && !isNewSpace && hasMarkdown(latestText);
+  const NoteEditor = canModify ? noteEditor.value : null;
+  const MarkdownRenderer = markdownRenderer.value;
+  const noteChunk = canModify ? noteEditor : markdownRenderer;
+  const isNoteReady =
+    (!canModify && !willRenderMarkdown) ||
+    noteChunk.status === "ready" ||
+    noteChunk.status === "failed";
+  const areFilesReady =
+    isNewSpace ||
+    !filesQuery.isLoading ||
+    filesQuery.failureCount > 0 ||
+    space?.file_count === 0 ||
+    areFilesOverdue;
+  const pageView =
+    isLoading || authLoading
+      ? "loading"
+      : requiresPassword
+        ? "gated"
+        : error && !isNewSpace && !space
+          ? "error"
+          : "content";
   const pageRef = useRef<HTMLDivElement>(null);
-  useSettle(pageRef, showSkeleton);
-  const [startedLoading] = useState(showSkeleton);
-  const contentEntry = startedLoading ? "" : "animate-enter";
+  const { showPlaceholder, showContent, isPreparing, startedReady } = useReveal(pageRef, {
+    view: pageView,
+    ready: pageView !== "loading" && (pageView !== "content" || (isNoteReady && areFilesReady)),
+  });
+  useSettle(pageRef, showPlaceholder);
+  const contentEntry = startedReady ? "animate-enter" : "";
+  const isHeldUnseen = isPreparing && !startedReady;
+  const viewMotion = {
+    variants: screenReveal,
+    initial: "hidden",
+    animate: isHeldUnseen ? "hidden" : "visible",
+    exit: "exit",
+  };
+  const heldClass = isHeldUnseen ? "pointer-events-none absolute inset-x-6 top-8" : "";
   const hasMenuItems = Boolean(space) || (Boolean(content) && contentIsMarkdown);
 
   const refreshLabel = isRefetching
@@ -718,6 +734,18 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
           : "";
   const headerStatus = statusText || refreshLabel;
   const showSyncSpinner = !statusText && isRefetching;
+
+  async function copyLink(): Promise<boolean> {
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/${name}`);
+      showLinkCopied();
+      return true;
+    } catch (err) {
+      console.error("Copying the link failed", err);
+      toast.error("Couldn't copy the link");
+      return false;
+    }
+  }
 
   function handleSaveClick() {
     if (!canSave || !hasChanges) return;
@@ -893,6 +921,12 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
         toast.error("Enter the password again to keep editing");
         return;
       }
+      if ((err as SpaceError).requiresSignIn) {
+        toast.error((err as SpaceError).message, {
+          action: { label: "Sign in", onClick: () => window.open("/login", "_blank", "noopener") },
+        });
+        return;
+      }
       const friendly = friendlyUploadError(err);
       if (attemptedFileCount > 0) {
         const allErrors = new Map<string, string>();
@@ -964,6 +998,26 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
     existingFileCount === 0
   );
 
+  function getSaveState(): SaveState {
+    if (!canModify) {
+      if (canClaim) return isClaiming ? "claiming" : "claim";
+      return user ? "locked" : "login";
+    }
+    if (isSaving) return activeUploadProgress.total > 0 ? "uploading" : "saving";
+    if (wouldDeleteOnSave) return "delete";
+    if (!hasChanges) return isNewSpace ? "empty" : "saved";
+    if (!canSave) return "empty";
+    return isNewSpace ? "save" : "update";
+  }
+  const saveState = getSaveState();
+
+  function handleSaveButtonClick() {
+    if (saveState === "claim") void handleClaim();
+    else if (saveState === "login") router.push("/login");
+    else if (saveState === "delete") setConfirmEmptyDelete(true);
+    else handleSaveClick();
+  }
+
   async function handleDeleteEmptySpace() {
     if (!space) return;
     try {
@@ -980,22 +1034,28 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
   }
 
   return (
-    <div ref={pageRef} className="relative mx-auto max-w-6xl px-6 py-8">
+    <div
+      ref={pageRef}
+      data-enter-hold={isPreparing && startedReady ? "" : undefined}
+      className="relative mx-auto max-w-6xl px-6 py-8"
+    >
       <AnimatePresence mode="popLayout" initial={false}>
-        {showSkeleton ? (
+        {showPlaceholder && (
           <motion.div
             key="skeleton"
-            variants={screenFade}
+            data-clipboard-bar
+            variants={screenReveal}
             initial="hidden"
             animate="visible"
             exit="exit"
           >
-            <div className="animate-enter animate-enter-1 mb-10 grid grid-cols-[minmax(0,1fr)_auto] gap-x-4">
-              <div className="col-span-2 mt-2 flex min-h-8 items-center sm:col-span-1">
+            <div className="animate-enter animate-enter-1 mb-5 grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 md:mb-10">
+              <div className="col-span-2 mt-2 flex min-h-8 items-center sm:col-span-1 sm:mt-6 sm:h-4 sm:min-h-0">
                 <Skeleton className="h-3 w-24" />
               </div>
               <Skeleton className="col-start-1 row-start-2 h-9 w-40" />
-              <Skeleton className="col-start-2 row-start-2 h-9 w-36 self-center rounded-lg sm:row-span-2 sm:row-start-1 sm:h-15 sm:w-56 sm:self-end" />
+              <Skeleton className="col-start-2 row-start-2 h-9 w-29 self-center rounded-lg sm:row-span-2 sm:row-start-1 sm:h-13 sm:w-37 sm:self-end" />
+              <Skeleton className="col-span-2 row-start-3 mt-4 h-10.5 rounded-lg md:hidden" />
             </div>
             <div className="mb-10 grid gap-5 md:grid-cols-[1fr_320px]">
               <div data-settle-from="note" className="animate-enter animate-enter-2 flex flex-col gap-2 rounded-lg bg-surface-container p-4 pt-2 ring-1 ring-panel-edge md:p-6">
@@ -1008,7 +1068,7 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
                   <Skeleton className="h-3 w-4/5 bg-surface-container-high" />
                   <Skeleton className="h-3 w-3/5 bg-surface-container-high" />
                 </div>
-                <Skeleton className="h-10 w-28 self-end rounded-sm bg-surface-container-high sm:w-40" />
+                <Skeleton className="size-11 self-end rounded-full bg-surface-container-high" />
               </div>
               <div data-settle-from="side" className="animate-enter animate-enter-2 flex flex-col gap-3">
                 <Skeleton className="min-h-14 flex-1 rounded-lg" />
@@ -1033,15 +1093,12 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
               </div>
             </div>
           </motion.div>
-        ) : requiresPassword ? (
+        )}
+        {!showContent ? null : pageView === "gated" ? (
           <motion.div
             key="gated"
-            variants={fadeIn}
-            initial="hidden"
-            animate="visible"
-            exit="exit"
-            transition={baseTransition}
-            className="flex flex-col items-center gap-3 py-24 text-center"
+            {...viewMotion}
+            className={`flex flex-col items-center gap-3 py-24 text-center ${contentEntry} ${heldClass}`}
           >
             <KeyRound className="size-6 text-muted-foreground" />
             <div>
@@ -1053,29 +1110,19 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
               </p>
             </div>
           </motion.div>
-        ) : error && !isNewSpace && !space ? (
+        ) : pageView === "error" ? (
           <motion.div
             key="error"
-            variants={fadeIn}
-            initial="hidden"
-            animate="visible"
-            exit="exit"
-            transition={baseTransition}
-            className="py-16 text-center"
+            {...viewMotion}
+            className={`py-16 text-center ${heldClass}`}
           >
             <p className="text-sm text-muted-foreground">Something went wrong</p>
           </motion.div>
         ) : (
-          <motion.div
-            key="content"
-            variants={screenFade}
-            initial="hidden"
-            animate="visible"
-            exit="exit"
-          >
+          <motion.div key="content" {...viewMotion} className={heldClass}>
             <div>
-              <div className={`mb-10 grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 animate-enter-1 ${contentEntry}`}>
-                <div className="col-span-2 mt-2 flex min-h-8 items-center gap-2 sm:col-span-1">
+              <div className={`mb-5 grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 md:mb-10 animate-enter-1 ${contentEntry}`}>
+                <div className="col-span-2 mt-2 flex min-h-8 items-center gap-2 sm:relative sm:z-10 sm:col-span-1 sm:mt-6 sm:h-4 sm:min-h-0">
                   <SpaceAccessMenu
                     isPrivate={isPrivate}
                     isLocked={isLocked}
@@ -1113,9 +1160,10 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
                     </motion.p>
                   )}
                 </div>
-                <div className="col-start-2 row-start-2 flex shrink-0 items-stretch self-center overflow-hidden rounded-lg bg-surface-container ring-1 ring-panel-edge sm:row-span-2 sm:row-start-1 sm:self-end">
+                <div className="col-start-2 row-start-2 shrink-0 self-center sm:row-span-2 sm:row-start-1 sm:self-end">
                   <DeletionCountdown
                     countdown={countdown}
+                    expiresAt={space?.expires_at}
                     isSaved={Boolean(space)}
                     duration={duration}
                     onDurationChange={canModify ? handleDurationChange : undefined}
@@ -1123,8 +1171,16 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
                     isAnon={isAnon}
                     isGuestSpace={isGuestSpace}
                     hasUnsavedDuration={hasUnsavedDuration}
+                    hasUnsavedChanges={hasChanges}
                   />
                 </div>
+                <CopyLinkRow
+                  name={decodeURIComponent(name)}
+                  isSaved={Boolean(space)}
+                  copied={linkCopied}
+                  onCopy={copyLink}
+                  className="col-span-2 row-start-3 mt-4 md:hidden"
+                />
               </div>
 
               <div className="mb-10 grid gap-5 md:grid-cols-[1fr_320px]">
@@ -1132,14 +1188,14 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
                   data-settle="note"
                   className={`relative flex min-w-0 flex-col gap-2 overflow-hidden rounded-lg bg-surface-container ring-1 ring-panel-edge p-4 pt-2 transition-shadow focus-within:ring-primary/30 md:p-6 animate-enter-2 ${contentEntry}`}
                   onClick={(e) => {
-                    if (canModify && !(e.target as HTMLElement).closest("button")) {
-                      textareaRef.current?.focus();
+                    if (canModify && !(e.target as HTMLElement).closest("button, .cm-content")) {
+                      (noteEditorRef.current ?? textareaRef.current)?.focus();
                     }
                   }}
                 >
                   <div className="mb-1.5 flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <NotebookPen className="size-3.5 text-muted-foreground" />
+                    <div className={`flex max-w-32 items-center gap-2 overflow-hidden whitespace-nowrap transition-all duration-200 ease-out ${menuOpen ? "max-[24rem]:max-w-0 max-[24rem]:opacity-0" : ""}`}>
+                      <NotebookPen className="size-3.5 shrink-0 text-muted-foreground" />
                       <p className="font-heading text-sm font-medium"><span className="hidden sm:inline">Add </span>Note</p>
                     </div>
                     <div className="flex items-center gap-2">
@@ -1159,14 +1215,6 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
                           </motion.span>
                         )}
                       </AnimatePresence>
-                      {content && contentIsMarkdown && !menuOpen && (
-                        <button
-                          onClick={() => setPreviewOpen(true)}
-                          className="cursor-pointer whitespace-nowrap rounded-md px-2 py-1 text-[10px] uppercase tracking-wider text-muted-foreground transition-colors hover:bg-surface-container-high hover:text-foreground"
-                        >
-                          Preview
-                        </button>
-                      )}
                       {!menuOpen && (
                         <div className="hidden items-center gap-1 md:flex">
                           <button
@@ -1204,37 +1252,62 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
                       {space && (
                         <button
                           type="button"
-                          onClick={() => {
-                            navigator.clipboard.writeText(window.location.href);
-                            toast.success("Link copied to clipboard");
-                            setShareCopied(true);
-                            clearTimeout(shareTimeout.current);
-                            shareTimeout.current = setTimeout(() => setShareCopied(false), 2000);
+                          onClick={async () => {
+                            if (await copyLink()) toast.success("Link copied to clipboard");
                           }}
-                          className={`relative flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-surface-container-high hover:text-foreground ${menuOpen ? "pointer-events-none hidden" : ""}`}
+                          aria-label="Copy link"
+                          className={`relative size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-surface-container-high hover:text-foreground ${menuOpen ? "hidden" : "hidden md:flex"}`}
                         >
-                          <Link className={`size-3.5 transition-all duration-200 ${shareCopied ? "scale-0 opacity-0" : "scale-100 opacity-100"}`} />
-                          <Check className={`absolute size-3.5 text-primary transition-all duration-200 ${shareCopied ? "scale-100 opacity-100" : "scale-0 opacity-0"}`} />
+                          <Link className={`size-3.5 transition-all duration-200 ${linkCopied ? "scale-0 opacity-0" : "scale-100 opacity-100"}`} />
+                          <Check className={`absolute size-3.5 text-primary transition-all duration-200 ${linkCopied ? "scale-100 opacity-100" : "scale-0 opacity-0"}`} />
                         </button>
                       )}
                       <div className="flex items-center">
                         {hasMenuItems && (
-                          <div className={`flex items-center gap-3 overflow-hidden transition-all duration-200 ease-out ${menuOpen ? "max-w-48 mr-1 opacity-100" : "pointer-events-none max-w-0 opacity-0"}`}>
-                            {content && contentIsMarkdown && (
+                          <div className={`flex items-center gap-3 overflow-hidden transition-all duration-200 ease-out max-[24rem]:gap-2 md:gap-4 ${menuOpen ? "max-w-64 mr-1 opacity-100" : "pointer-events-none max-w-0 opacity-0"}`}>
+                            {NoteEditor && contentIsMarkdown && (
                               <button
                                 type="button"
-                                onClick={() => { setPreviewOpen(true); setMenuOpen(false); }}
-                                className="mr-1 cursor-pointer whitespace-nowrap text-[10px] uppercase tracking-wider text-muted-foreground transition-colors hover:text-foreground"
+                                onClick={() => { setIsRawText((v) => !v); setMenuOpen(false); }}
+                                className={MENU_ACTION_CLASS}
                               >
-                                Preview
+                                {isRawText ? "Formatted" : "Raw text"}
                               </button>
+                            )}
+                            {content && contentIsMarkdown && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => { handleDownloadMd(); setMenuOpen(false); }}
+                                  aria-label="Download as .md"
+                                  className={MENU_ACTION_CLASS}
+                                >
+                                  <Download className="size-3" />
+                                  .md
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => { handleDownloadPdf(); setMenuOpen(false); }}
+                                  disabled={!MarkdownRenderer}
+                                  aria-label="Download as .pdf"
+                                  className={MENU_ACTION_CLASS}
+                                >
+                                  <Download className="size-3" />
+                                  .pdf
+                                </button>
+                                {menuOpen && MarkdownRenderer && (
+                                  <div ref={printRef} hidden>
+                                    <MarkdownRenderer content={content} />
+                                  </div>
+                                )}
+                              </>
                             )}
                             {space && (
                               <button
                                 type="button"
                                 onClick={() => { handleSync(); setMenuOpen(false); }}
                                 disabled={isSyncing}
-                                className="mr-1 flex cursor-pointer items-center gap-1 whitespace-nowrap text-[10px] uppercase tracking-wider text-muted-foreground transition-colors hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60"
+                                className={MENU_ACTION_CLASS}
                               >
                                 {isSyncing && <Loader2 className="size-3 animate-spin" />}
                                 {isSyncing ? "Syncing…" : "Sync"}
@@ -1258,59 +1331,77 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
                     {incomingContent !== null && (
                       <motion.div
                         key="incoming"
-                        variants={fadeUp}
+                        variants={stripReveal}
                         initial="hidden"
                         animate="visible"
                         exit="exit"
                         transition={baseTransition}
-                        className="flex items-center gap-1.5 rounded-md bg-warning/10 py-1.5 pl-3 pr-1.5"
+                        className="shrink-0 overflow-hidden"
                       >
-                        <p className="min-w-0 flex-1 truncate text-xs">Newer clip available</p>
-                        <button
-                          type="button"
-                          onClick={handleLoadIncoming}
-                          className="flex h-7 shrink-0 cursor-pointer items-center rounded-sm bg-surface-container-high px-2.5 dark:bg-surface-bright text-[10px] font-medium uppercase tracking-widest text-foreground transition-opacity hover:opacity-80"
-                        >
-                          Load
-                        </button>
-                        <button
-                          type="button"
-                          onClick={handleKeepMine}
-                          className="flex h-7 shrink-0 cursor-pointer items-center rounded-sm bg-surface-container-high px-2.5 dark:bg-surface-bright text-[10px] font-medium uppercase tracking-widest text-foreground transition-opacity hover:opacity-80"
-                        >
-                          Keep mine
-                        </button>
+                        <div className="flex items-center gap-1.5 rounded-md bg-warning/10 py-1.5 pl-3 pr-1.5">
+                          <p className="min-w-0 flex-1 truncate text-xs">Newer clip available</p>
+                          <button
+                            type="button"
+                            onClick={handleLoadIncoming}
+                            className="flex h-7 shrink-0 cursor-pointer items-center rounded-sm bg-surface-container-high px-2.5 dark:bg-surface-bright text-[10px] font-medium uppercase tracking-widest text-foreground transition-opacity hover:opacity-80"
+                          >
+                            Load
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleKeepMine}
+                            className="flex h-7 shrink-0 cursor-pointer items-center rounded-sm bg-surface-container-high px-2.5 dark:bg-surface-bright text-[10px] font-medium uppercase tracking-widest text-foreground transition-opacity hover:opacity-80"
+                          >
+                            Keep mine
+                          </button>
+                        </div>
                       </motion.div>
                     )}
                   </AnimatePresence>
-                  <AnimatePresence mode="wait" initial={false}>
-                    {!canModify && !isNewSpace && contentIsMarkdown ? (
+                  <AnimatePresence mode="popLayout" initial={false}>
+                    {NoteEditor ? (
                       <motion.div
-                        key="markdown-view"
-                        variants={switchVariants}
+                        key="editor-view"
+                        variants={screenFade}
                         initial="hidden"
                         animate="visible"
                         exit="exit"
-                        transition={{ duration: DURATION.base, ease: EASE_OUT }}
+                        className="flex-1"
+                      >
+                        <NoteEditor
+                          ref={noteEditorRef}
+                          value={content}
+                          onChange={(next) => {
+                            setContent(next);
+                            if (wash) setWash(null);
+                          }}
+                          isRaw={isRawText}
+                          wash={wash}
+                        />
+                      </motion.div>
+                    ) : willRenderMarkdown && MarkdownRenderer ? (
+                      <motion.div
+                        key="markdown-view"
+                        variants={screenFade}
+                        initial="hidden"
+                        animate="visible"
+                        exit="exit"
                         className="flex-1 min-h-32 md:min-h-48 max-h-[35dvh] md:max-h-[60dvh] overflow-y-auto"
                       >
                         <div
                           key={wash?.id ?? 0}
                           className={wash && !reduceMotion ? "animate-wash rounded-sm" : undefined}
                         >
-                          <Suspense fallback={<Skeleton className="size-full" />}>
-                            <MarkdownRenderer content={content} />
-                          </Suspense>
+                          <MarkdownRenderer content={content} />
                         </div>
                       </motion.div>
                     ) : (
                       <motion.div
                         key="textarea-view"
-                        variants={switchVariants}
+                        variants={screenFade}
                         initial="hidden"
                         animate="visible"
                         exit="exit"
-                        transition={{ duration: DURATION.base, ease: EASE_OUT }}
                         className="flex-1"
                       >
                         <div className="relative">
@@ -1338,92 +1429,25 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
                       </motion.div>
                     )}
                   </AnimatePresence>
-                  <div className="relative flex items-end justify-end gap-2">
+                  <div className="relative flex items-center justify-end gap-2">
                     {(!user && isNewSpace) ? (
-                      <p className="mr-auto flex items-center text-[10px] text-muted-foreground">
-                        <Info className="size-3 shrink-0" />&nbsp;
-                        Space will not be editable<span className="hidden sm:inline">&nbsp;after saving</span>
+                      <p className="mr-auto flex translate-y-px items-center gap-1 text-[10px] text-muted-foreground max-[22.5rem]:w-24 max-[22.5rem]:translate-y-0">
+                        <Info className="size-3 shrink-0" />
+                        <span>
+                          Space will not be editable<span className="hidden sm:inline"> after saving</span>
+                        </span>
                       </p>
                     ) : (
                       <DetectedLinks content={content} />
                     )}
-                    <div ref={setSaveButtonElement} className="relative shrink-0">
-                      {!canModify && !isNewSpace && (
-                        <motion.div
-                          variants={fadeIn}
-                          initial="hidden"
-                          animate="visible"
-                          transition={{ duration: DURATION.base }}
-                          className="pointer-events-auto absolute -inset-px z-10 flex items-center justify-center gap-1.5 rounded-sm bg-surface-container/90"
-                        >
-                          <Lock className="size-3 text-muted-foreground" />
-                          {canClaim ? (
-                            <button
-                              type="button"
-                              onClick={handleClaim}
-                              disabled={isClaiming}
-                              className="cursor-pointer text-[10px] font-medium text-primary underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:opacity-60"
-                            >
-                              {isClaiming ? "Claiming..." : "Claim space"}
-                            </button>
-                          ) : showClaimLoginCTA ? (
-                            <NextLink
-                              href="/login"
-                              className="text-[10px] font-medium text-primary underline-offset-4 hover:underline"
-                            >
-                              Log in to claim
-                            </NextLink>
-                          ) : (
-                            <p className="text-[10px] font-medium text-muted-foreground">
-                              {!user ? "Log in to edit" : "Locked"}
-                            </p>
-                          )}
-                        </motion.div>
-                      )}
-                      {wouldDeleteOnSave ? (
-                        <button
-                          type="button"
-                          onClick={() => setConfirmEmptyDelete(true)}
-                          disabled={isSaving || deleteSpace.isPending}
-                          className="flex h-10 cursor-pointer items-center justify-center rounded-sm bg-destructive px-4 text-destructive-foreground shadow-md hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
-                        >
-                          <span className="whitespace-nowrap text-xs font-medium uppercase tracking-widest">
-                            Delete<span className="hidden sm:inline">&nbsp;Space</span>
-                          </span>
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={handleSaveClick}
-                          disabled={!canModify || !canSave || !hasChanges || isSaving}
-                          className="flex h-10 cursor-pointer items-center justify-center rounded-sm bg-linear-to-br from-primary to-primary-container px-4 text-primary-foreground shadow-md hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
-                        >
-                          <AnimatePresence mode="wait" initial={false}>
-                            <motion.span
-                              key={isSaving ? (activeUploadProgress.total > 0 ? "uploading" : "saving") : isNewSpace ? "save" : "update"}
-                              variants={switchVariants}
-                              initial="hidden"
-                              animate="visible"
-                              exit="exit"
-                              transition={{ duration: DURATION.fast, ease: EASE_OUT }}
-                              className="flex items-center gap-1.5 whitespace-nowrap text-xs font-medium uppercase tracking-widest"
-                            >
-                              {isSaving ? (
-                                <>
-                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                  {activeUploadProgress.total > 0
-                                    ? `uploading ${activeUploadProgress.completed}/${activeUploadProgress.total}...`
-                                    : "saving..."}
-                                </>
-                              ) : isNewSpace ? (
-                                <>{`Save`}<span className="hidden sm:inline">&nbsp;Space</span>{` \u2192`}</>
-                              ) : (
-                                <>{`Update`}<span className="hidden sm:inline">&nbsp;Space</span>{` \u2192`}</>
-                              )}
-                            </motion.span>
-                          </AnimatePresence>
-                        </button>
-                      )}
+                    <div ref={setSaveButtonElement} className="shrink-0">
+                      <SaveButton
+                        state={saveState}
+                        progress={activeUploadProgress}
+                        loginLabel={showClaimLoginCTA ? "Log in to claim" : "Log in to edit"}
+                        disabled={deleteSpace.isPending}
+                        onClick={handleSaveButtonClick}
+                      />
                     </div>
                   </div>
                 </div>
@@ -1449,16 +1473,16 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
                           >
                             {isClaiming ? "Claiming..." : "Claim space"}
                           </button>
-                        ) : showClaimLoginCTA ? (
+                        ) : !user ? (
                           <NextLink
                             href="/login"
-                            className="text-xs font-medium text-primary underline-offset-4 hover:underline"
+                            className="-m-3 p-3 text-xs font-medium text-primary underline-offset-4 hover:underline active:underline"
                           >
-                            Log in to claim
+                            {showClaimLoginCTA ? "Log in to claim" : "Log in to add files"}
                           </NextLink>
                         ) : (
                           <p className="text-xs font-medium text-muted-foreground">
-                            {!user ? "Log in to add files" : "Uploads locked by owner"}
+                            Uploads locked by owner
                           </p>
                         )}
                       </motion.div>
@@ -1526,8 +1550,9 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
         )}
       </AnimatePresence>
 
-      {!showSkeleton && !requiresPassword && (Boolean(space) || isNewSpace) && (
+      {!showPlaceholder && pageView === "content" && (
         <ClipboardBar
+          isPageSettled={!isPreparing}
           canCopy={canCopy}
           isCopying={isCopyingImage}
           copied={copied}
@@ -1554,62 +1579,6 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
         onCancel={() => setPasswordDialogOpen(false)}
         loading={setVisibility.isPending}
       />
-
-      <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
-        <DialogContent showCloseButton={false} className="sm:max-w-3xl max-h-[85dvh] flex flex-col">
-          <div className="flex items-center justify-between gap-4">
-            <DialogTitle>{space?.name ?? decodeURIComponent(name)}</DialogTitle>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handleDownloadMd}
-                className="flex cursor-pointer items-center gap-1.5 rounded-md bg-surface-container px-3 py-1.5 text-[10px] uppercase tracking-wider text-muted-foreground transition-colors hover:bg-surface-container-low hover:text-foreground"
-              >
-                <Download className="size-3" />
-                .md
-              </button>
-              <button
-                type="button"
-                onClick={handleDownloadPdf}
-                className="flex cursor-pointer items-center gap-1.5 rounded-md bg-surface-container px-3 py-1.5 text-[10px] uppercase tracking-wider text-muted-foreground transition-colors hover:bg-surface-container-low hover:text-foreground"
-              >
-                <Download className="size-3" />
-                .pdf
-              </button>
-              <DialogClose
-                className="flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-surface-container hover:text-foreground"
-              >
-                <X className="size-4" />
-              </DialogClose>
-            </div>
-          </div>
-          <div id="md-preview-print" className="flex-1 overflow-y-auto pr-2">
-            {previewOpen && (
-              <motion.div
-                variants={fadeIn}
-                initial="hidden"
-                animate="visible"
-                transition={{ duration: DURATION.base, delay: 0.05 }}
-              >
-                <Suspense fallback={
-                  <div className="space-y-3 py-2">
-                    <Skeleton className="h-4 w-3/4" />
-                    <Skeleton className="h-3 w-full" />
-                    <Skeleton className="h-3 w-5/6" />
-                    <Skeleton className="h-3 w-full" />
-                    <Skeleton className="h-3 w-2/3" />
-                    <Skeleton className="h-8 w-full mt-4" />
-                    <Skeleton className="h-3 w-4/5" />
-                    <Skeleton className="h-3 w-full" />
-                  </div>
-                }>
-                  <MarkdownRenderer content={content} />
-                </Suspense>
-              </motion.div>
-            )}
-          </div>
-        </DialogContent>
-      </Dialog>
 
       <AlertDialog
         open={confirmEmptyDelete}

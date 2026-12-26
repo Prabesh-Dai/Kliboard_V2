@@ -15,6 +15,7 @@ import { useIsMobile } from "@/hooks/use-is-mobile";
 import { useClipboardBarStore } from "@/stores/clipboard-bar-store";
 
 interface ClipboardBarProps {
+  isPageSettled: boolean;
   canCopy: boolean;
   isCopying?: boolean;
   copied: boolean;
@@ -30,7 +31,8 @@ const HEIGHT_PX = { open: 46, minimized: 22 };
 const HANDLE_WIDTH_PX = { open: 44, minimized: 68 };
 const DRAG_DISTANCE_PX = 36;
 const FLICK_VELOCITY = 300;
-const EXPAND_DELAY_S = 0.35;
+const ENTER_DELAY_S = 0.4;
+const EXPAND_DELAY_S = 0.7;
 const HINT_DELAY_MS = 3000;
 const HINT_DURATION_S = 1.6;
 
@@ -38,6 +40,7 @@ const BUTTON_CLASS =
   "flex h-full w-26 shrink-0 cursor-pointer items-center justify-center gap-2 text-[10px] font-medium uppercase tracking-widest text-foreground transition-colors hover:bg-primary/10 active:bg-primary/25 active:duration-0 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent";
 
 export function ClipboardBar({
+  isPageSettled,
   canCopy,
   isCopying = false,
   copied,
@@ -49,6 +52,7 @@ export function ClipboardBar({
 }: ClipboardBarProps) {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const [isCovering, setIsCovering] = useState(false);
+  const [hasEntered, setHasEntered] = useState(false);
   const isMinimized = useClipboardBarStore((state) => state.isMinimized);
   const setMinimized = useClipboardBarStore((state) => state.setMinimized);
   const reduceMotion = useReducedMotion();
@@ -89,7 +93,7 @@ export function ClipboardBar({
   }, [avoidElement, isMinimized]);
 
   useEffect(() => {
-    if (!isMobile || reduceMotion || useClipboardBarStore.getState().isMinimized) return;
+    if (!isPageSettled || !isMobile || reduceMotion || useClipboardBarStore.getState().isMinimized) return;
 
     let animation = animate(progress, 0, {
       delay: EXPAND_DELAY_S,
@@ -98,7 +102,9 @@ export function ClipboardBar({
     });
     const hintTimer = setTimeout(() => {
       const { hintsLeft, markHintShown } = useClipboardBarStore.getState();
-      const isTyping = document.activeElement instanceof HTMLTextAreaElement;
+      const active = document.activeElement;
+      const isTyping =
+        active instanceof HTMLTextAreaElement || (active instanceof HTMLElement && active.isContentEditable);
       if (!hintsLeft || isTyping || document.hidden) return;
       markHintShown();
       animation = animate(progress, [0, 1, 1, 0], {
@@ -114,7 +120,7 @@ export function ClipboardBar({
     };
     stopIntro.current = stop;
     return stop;
-  }, [progress, reduceMotion, isMobile]);
+  }, [progress, reduceMotion, isMobile, isPageSettled]);
 
   const foldTo = (target: number) => {
     if (reduceMotion) progress.set(target);
@@ -155,7 +161,7 @@ export function ClipboardBar({
     if (didDrag.current && event.detail > 0) event.stopPropagation();
   };
 
-  const isHidden = Boolean(avoidElement) && isCovering;
+  const isHidden = !isPageSettled || (Boolean(avoidElement) && isCovering);
 
   return (
     <div
@@ -166,7 +172,8 @@ export function ClipboardBar({
       <motion.div
         initial={reduceMotion ? false : { opacity: 0, y: 12 }}
         animate={{ opacity: isHidden ? 0 : 1, y: isHidden ? 12 : 0 }}
-        transition={baseTransition}
+        transition={hasEntered ? baseTransition : { ...baseTransition, delay: ENTER_DELAY_S }}
+        onAnimationComplete={() => setHasEntered(isPageSettled)}
         style={{ height }}
         inert={isHidden}
         onPointerDownCapture={handlePointerDown}

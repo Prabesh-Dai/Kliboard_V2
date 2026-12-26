@@ -59,7 +59,7 @@ export function DetectedLinks({ content }: DetectedLinksProps) {
     "flex items-center gap-1.5 rounded-sm bg-surface-container-high px-2.5 py-1.5 text-[10px] font-medium uppercase tracking-wider text-muted-foreground transition-colors hover:bg-surface-container-highest hover:text-foreground";
 
   return (
-    <div className="absolute bottom-0 left-0 flex items-center gap-1.5">
+    <div className="absolute inset-y-0 left-0 flex items-center gap-1.5">
       <AnimatePresence initial={false} mode="popLayout">
         {/* Desktop: inline chips for first 2 links */}
         {visible.map((url) => (

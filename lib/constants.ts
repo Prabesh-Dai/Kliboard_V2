@@ -1,14 +1,14 @@
 export const DURATION_OPTIONS = [
-  { label: "5 minutes", value: 5 },
-  { label: "1 hour", value: 60 },
-  { label: "10 hours", value: 600 },
-  { label: "1 day", value: 1440 },
-  { label: "10 days", value: 14400 },
+  { label: "5 minutes", short: "5m", value: 5 },
+  { label: "1 hour", short: "1h", value: 60 },
+  { label: "10 hours", short: "10h", value: 600 },
+  { label: "1 day", short: "1d", value: 1440 },
+  { label: "10 days", short: "10d", value: 14400 },
 ] as const;
 
 export const ADMIN_DURATION_OPTIONS = [
   ...DURATION_OPTIONS,
-  { label: "Unlimited", value: 0 },
+  { label: "Unlimited", short: "\u221e", value: 0 },
 ] as const;
 
 export const DURATION_VALUES: readonly number[] = [

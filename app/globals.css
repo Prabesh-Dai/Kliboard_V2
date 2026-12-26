@@ -6,6 +6,12 @@
 
 @custom-variant dark (&:is(.dark *));
 
+@property --fold {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
 @theme {
   --font-sans: "Inter", system-ui, sans-serif;
   --font-heading: "Space Grotesk", system-ui, sans-serif;
@@ -17,6 +23,7 @@
 
   --animate-blink: blink 1.2s step-end infinite;
   --animate-wash: wash 1.8s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-ring-run: ring-run 0.9s linear infinite;
 }
 
 @theme inline {
@@ -62,6 +69,7 @@
   --color-surface-container-high: var(--surface-container-high);
   --color-surface-container-lowest: var(--surface-container-lowest);
   --color-surface-bright: var(--surface-bright);
+  --color-knob: var(--knob);
   --color-ghost-border: var(--ghost-border);
   --color-panel-edge: var(--panel-edge);
   --color-tertiary: var(--tertiary);
@@ -108,6 +116,7 @@
   --surface-container-high: #e4e4e2;
   --surface-container-lowest: #fafaf9;
   --surface-bright: #ffffff;
+  --knob: #fafaf9;
   --ghost-border: rgba(100, 100, 100, 0.15);
   --panel-edge: rgba(0, 0, 0, 0.07);
   --tertiary: #1a3a40;
@@ -155,6 +164,7 @@
   --surface-container-high: #1d2020;
   --surface-container-lowest: #000000;
   --surface-bright: #252929;
+  --knob: #303636;
   --ghost-border: rgba(68, 73, 73, 0.15);
   --panel-edge: rgba(150, 160, 160, 0.16);
   --tertiary: #ecfcff;
@@ -173,8 +183,12 @@
   51%, 100% { opacity: 0; }
 }
 
+@keyframes ring-run {
+  to { stroke-dashoffset: -100; }
+}
+
 @keyframes fade-up {
-  from { opacity: 0; transform: translateY(8px); }
+  from { opacity: 0.01; transform: translateY(var(--enter-rise, 8px)); }
   to { opacity: 1; transform: translateY(0); }
 }
 
@@ -184,6 +198,16 @@
 .animate-enter-1 { animation-delay: 0.02s; }
 .animate-enter-2 { animation-delay: 0.07s; }
 .animate-enter-3 { animation-delay: 0.12s; }
+
+@media (width < 48rem) {
+  .animate-enter {
+    --enter-rise: 16px;
+    animation-duration: 0.4s;
+    animation-timing-function: cubic-bezier(0.33, 0, 0.2, 1);
+  }
+}
+
+[data-enter-hold] .animate-enter { animation-play-state: paused; }
 
 @keyframes wash {
   0%, 25% { background-color: color-mix(in oklab, var(--primary) 24%, transparent); }

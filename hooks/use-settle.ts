@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import { useReducedMotion } from "motion/react";
-import { DURATION, EASE_OUT } from "@/lib/animations";
+import { DURATION, EASE_GENTLE } from "@/lib/animations";
 
 const MIN_CHANGE_PX = 2;
 
@@ -32,7 +32,7 @@ export function useSettle(rootRef: RefObject<HTMLElement | null>, loading: boole
           { transform: `translateY(${offset}px)`, clipPath: `inset(-2px -2px ${growth}px -2px round 8px)` },
           { transform: "none", clipPath: "inset(-2px -2px -2px -2px round 8px)" },
         ],
-        { duration: DURATION.slow * 1000, easing: `cubic-bezier(${EASE_OUT.join(",")})` }
+        { duration: DURATION.medium * 1000, easing: `cubic-bezier(${EASE_GENTLE.join(",")})` }
       );
     }
   }, [loading, reduceMotion, rootRef]);

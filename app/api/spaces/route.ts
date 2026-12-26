@@ -26,7 +26,10 @@ export async function POST(request: Request) {
   const result = await createSpaceRecord(parsed.data, ip);
 
   if (!result.ok) {
-    return NextResponse.json({ error: result.error }, { status: result.status });
+    return NextResponse.json(
+      { error: result.error, requires_sign_in: result.requiresSignIn },
+      { status: result.status }
+    );
   }
 
   return NextResponse.json(

@@ -22,7 +22,7 @@ type FileMetadata = NonNullable<CreateSpaceInput["files"]>;
 
 export type CreateSpaceResult =
   | { ok: true; space: SafeSpace; claimToken: string | null }
-  | { ok: false; status: number; error: string };
+  | { ok: false; status: number; error: string; requiresSignIn?: boolean };
 
 const NAME_TAKEN: CreateSpaceResult = {
   ok: false,
@@ -81,7 +81,7 @@ export async function createSpaceRecord(
   } = await supabase.auth.getUser();
 
   if (!user && is_private) {
-    return { ok: false, status: 403, error: "Sign in to create a private space" };
+    return { ok: false, status: 403, error: "Sign in to create a private space", requiresSignIn: true };
   }
 
   if (is_private && (!isSpaceAccessConfigured() || !isContentEncryptionConfigured())) {
@@ -92,7 +92,7 @@ export async function createSpaceRecord(
   }
 
   if (!user && duration > MAX_ANON_DURATION_MINUTES) {
-    return { ok: false, status: 403, error: "Sign in to keep spaces longer than 1 day" };
+    return { ok: false, status: 403, error: "Sign in to keep spaces longer than 1 day", requiresSignIn: true };
   }
 
   if (!user) {
@@ -102,7 +102,8 @@ export async function createSpaceRecord(
         ok: false,
         status: 429,
         error:
-          "Anonymous users can create up to 5 spaces per day. Sign in for higher limits.",
+          "Guests can save up to 5 spaces a day. Sign in to save more.",
+        requiresSignIn: true,
       };
     }
 
@@ -117,7 +118,8 @@ export async function createSpaceRecord(
       return {
         ok: false,
         status: 503,
-        error: "Service is at capacity for guest spaces. Sign in or try again later.",
+        error: "Kliboard is at capacity for guest spaces. Sign in or try again later.",
+        requiresSignIn: true,
       };
     }
   }

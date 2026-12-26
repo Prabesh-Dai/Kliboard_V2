@@ -4,10 +4,12 @@ import { useEffect, useState, useTransition } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { useRouter } from "next/navigation";
 import { Input } from "@/components/ui/input";
+import { preloadNoteChunks } from "@/components/space/note-chunks";
 import { SPACE_NAME_MIN, SPACE_NAME_MAX, RESERVED_NAMES } from "@/lib/constants";
 import { errorVariants, switchVariants, baseTransition, DURATION, EASE_OUT } from "@/lib/animations";
 import { CircleAlert, Loader2 } from "lucide-react";
 
+const PRELOAD_DELAY_MS = 600;
 const SPACE_NAME_REGEX = /^[a-zA-Z][a-zA-Z-]*[a-zA-Z]$/;
 
 function validateSpaceName(value: string): string {
@@ -31,6 +33,11 @@ export function SpaceEditor() {
     const handler = (e: MediaQueryListEvent) => setIsMobile(e.matches);
     mq.addEventListener("change", handler);
     return () => mq.removeEventListener("change", handler);
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(preloadNoteChunks, PRELOAD_DELAY_MS);
+    return () => clearTimeout(timer);
   }, []);
 
   function handleSubmit(e: React.FormEvent) {
