@@ -1,11 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { encodeWav } from "@/lib/wav";
 import { useVolumeStore } from "@/stores/volume-store";
 
 const WAVEFORM_BARS = 80;
 const END_HOLD_MS = 500;
 const DECODE_RATE = 44100;
+const MAX_COPY_SECONDS = 600;
+const OGG_MARK = "OggS";
 const POSITION_TOLERANCE = 0.3;
 const PAUSE_DRIFT = 1;
 const SEEK_TIMEOUT_MS = 800;
@@ -14,6 +17,13 @@ const STALL_CHECK_MS = 1500;
 interface DecodedAudio {
   peaks: number[];
   duration: number;
+  copy: Blob | null;
+}
+
+interface KnownAudio {
+  peaks: number[];
+  duration: number;
+  copyUrl: string | null;
 }
 
 export interface PlaybackSnapshot {
@@ -21,19 +31,38 @@ export interface PlaybackSnapshot {
   playing: boolean;
 }
 
-const decodedBySrc = new Map<string, DecodedAudio>();
-const mountedPlayers = new Set<HTMLAudioElement>();
+const decodedBySrc = new Map<string, KnownAudio>();
+const mountedPlayers = new Map<HTMLAudioElement, string>();
+
+function remember(src: string, { peaks, duration, copy }: DecodedAudio) {
+  if (decodedBySrc.has(src)) return;
+  decodedBySrc.set(src, { peaks, duration, copyUrl: copy && URL.createObjectURL(copy) });
+}
+
+function freeUnusedCopy(src: string) {
+  const copyUrl = decodedBySrc.get(src)?.copyUrl;
+  if (!copyUrl || [...mountedPlayers.values()].includes(src)) return;
+  URL.revokeObjectURL(copyUrl);
+  decodedBySrc.delete(src);
+}
+
+// Safari guesses an Ogg file's timing from its size, so its clock drifts and jumps land in the wrong place
+// (https://bugs.webkit.org/show_bug.cgi?id=293310)
+function hasUnreliableTiming(file: ArrayBuffer): boolean {
+  const mark = String.fromCharCode(...new Uint8Array(file, 0, Math.min(OGG_MARK.length, file.byteLength)));
+  return mark === OGG_MARK && navigator.vendor.startsWith("Apple");
+}
 
 function pauseOtherPlayers(active: HTMLAudioElement) {
-  for (const player of mountedPlayers) {
+  for (const player of mountedPlayers.keys()) {
     if (player !== active) player.pause();
   }
 }
 
 export function takeOverPlayback(src: string): PlaybackSnapshot {
   let snapshot: PlaybackSnapshot = { time: 0, playing: false };
-  for (const player of mountedPlayers) {
-    if (player.getAttribute("src") === src) {
+  for (const [player, playerSrc] of mountedPlayers) {
+    if (playerSrc === src) {
       snapshot = { time: player.ended ? 0 : player.currentTime, playing: !player.paused };
     }
     player.pause();
@@ -45,6 +74,7 @@ async function decodeAudio(src: string, bars: number, signal: AbortSignal): Prom
   const res = await fetch(src, { signal });
   if (!res.ok) throw new Error(`Audio fetch failed: ${res.status}`);
   const buf = await res.arrayBuffer();
+  const needsCopy = hasUnreliableTiming(buf);
   const audioBuf = await new OfflineAudioContext(1, 1, DECODE_RATE).decodeAudioData(buf);
   const chan = audioBuf.getChannelData(0);
   const chunk = Math.max(1, Math.floor(chan.length / bars));
@@ -64,6 +94,7 @@ async function decodeAudio(src: string, bars: number, signal: AbortSignal): Prom
   return {
     peaks: max > 0 ? out.map((p) => Math.max(0.04, p / max)) : out,
     duration: audioBuf.duration,
+    copy: needsCopy && !signal.aborted && audioBuf.duration <= MAX_COPY_SECONDS ? encodeWav(audioBuf) : null,
   };
 }
 
@@ -119,11 +150,12 @@ export function useAudioPlayback(src: string) {
   useEffect(() => {
     const a = audioRef.current;
     if (!a) return;
-    mountedPlayers.add(a);
+    mountedPlayers.set(a, src);
     return () => {
       mountedPlayers.delete(a);
+      setTimeout(freeUnusedCopy, 0, src);
     };
-  }, []);
+  }, [src]);
 
   useEffect(() => {
     const a = audioRef.current;
@@ -156,7 +188,7 @@ export function useAudioPlayback(src: string) {
     decodeAudio(src, WAVEFORM_BARS, controller.signal)
       .then((result) => {
         if (controller.signal.aborted) return;
-        decodedBySrc.set(src, result);
+        remember(src, result);
         setDecodedSrc(src);
       })
       .catch((err) => {
@@ -363,8 +395,13 @@ export function useAudioPlayback(src: string) {
   }
 
   const audioProps: React.AudioHTMLAttributes<HTMLAudioElement> = {
-    src,
+    src: decoded?.copyUrl ?? src,
     preload: "auto",
+    onEmptied: ({ currentTarget: a }) => {
+      if (!playing || !a.paused || grabRef.current) return;
+      cancelPendingPlay();
+      start(a);
+    },
     onTimeUpdate: ({ currentTarget: a }) => {
       if (a.ended || a.paused || a.seeking) return;
       positionRef.current = a.currentTime;

@@ -2,10 +2,9 @@
 
 import { useEffect } from "react";
 import { format, isValid, parse } from "date-fns";
-import { useReducedMotion } from "motion/react";
 import { Pause, Play, SkipBack } from "lucide-react";
 import { useAudioPlayback, type PlaybackSnapshot } from "@/hooks/use-audio-playback";
-import { SPIN_SECONDS, useDiscScrub } from "@/hooks/use-disc-scrub";
+import { useDiscScrub } from "@/hooks/use-disc-scrub";
 import type { FileRecord } from "@/hooks/use-file-list";
 import { VolumeKnob } from "@/components/space/volume-knob";
 import { Waveform } from "@/components/space/waveform";
@@ -69,7 +68,6 @@ export function RecordPlayer({
     playedClipRef,
     audioProps,
     playing,
-    grabbed,
     current,
     duration,
     peaks,
@@ -77,9 +75,7 @@ export function RecordPlayer({
     startScrub,
     restart,
   } = playback;
-  const { discRef, dragProps } = useDiscScrub(src, open, playback);
-  const reduceMotion = useReducedMotion();
-  const spinning = playing && !grabbed && !reduceMotion;
+  const { discRef, dragProps } = useDiscScrub(src, open, speed, playback);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -102,8 +98,7 @@ export function RecordPlayer({
     if (!audio) return;
     audio.defaultPlaybackRate = speed;
     audio.playbackRate = speed;
-    discRef.current?.getAnimations()[0]?.updatePlaybackRate(speed);
-  }, [speed, audioRef, discRef]);
+  }, [speed, audioRef]);
 
   const title = formatTitle(clip.filename);
   const label = shorten(title);
@@ -158,14 +153,7 @@ export function RecordPlayer({
         {...dragProps}
         className="relative col-start-1 row-start-2 size-(--wheel) cursor-grab touch-none select-none rounded-full shadow-[0_12px_28px_rgba(0,0,0,0.5)] active:cursor-grabbing player-short:row-span-2 player-short:row-start-1"
       >
-        <div
-          ref={discRef}
-          className="absolute inset-0 animate-spin rounded-full bg-surface-bright"
-          style={{
-            animationDuration: `${SPIN_SECONDS}s`,
-            animationPlayState: spinning ? "running" : "paused",
-          }}
-        >
+        <div ref={discRef} className="absolute inset-0 rounded-full bg-surface-bright will-change-transform">
           <div className="absolute inset-[0.8%] rounded-full" style={{ background: GRIP }} />
           <div className="absolute inset-[2.7%] rounded-full bg-surface-bright" />
           <div className="@container absolute inset-[3.54%] rounded-full" style={{ background: GROOVES }}>

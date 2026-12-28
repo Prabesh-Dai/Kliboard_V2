@@ -1,12 +1,12 @@
 "use client";
 
-import { useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useReducedMotion } from "motion/react";
 import { fromCentre, shortestTurn } from "@/lib/turning";
 import type { useAudioPlayback } from "@/hooks/use-audio-playback";
 import { useScratchSound } from "@/hooks/use-scratch-sound";
 
-export const SPIN_SECONDS = 5;
-
+const SPIN_MS = 5000;
 const TURNS_PER_CLIP = 3;
 const MIN_SECONDS_PER_TURN = 0.5;
 const MAX_SECONDS_PER_TURN = 3;
@@ -17,7 +17,7 @@ const DEAD_CENTRE = 0.15;
 
 type Playback = Pick<
   ReturnType<typeof useAudioPlayback>,
-  "duration" | "grab" | "moveGrab" | "letGo" | "togglePlay"
+  "playing" | "grabbed" | "duration" | "grab" | "moveGrab" | "letGo" | "togglePlay"
 >;
 
 interface Drag {
@@ -49,9 +49,14 @@ function followFingerAtOnce(disc: HTMLElement | null) {
   return () => disc.removeEventListener("touchstart", onTouchStart);
 }
 
-export function useDiscScrub(src: string, canResume: boolean, playback: Playback) {
-  const { duration, grab, moveGrab, letGo, togglePlay } = playback;
+export function useDiscScrub(src: string, canResume: boolean, speed: number, playback: Playback) {
+  const { playing, grabbed, duration, grab, moveGrab, letGo, togglePlay } = playback;
+  const reduceMotion = useReducedMotion();
+  const spinning = playing && !grabbed && !reduceMotion;
   const discRef = useRef<HTMLDivElement>(null);
+  const discAngleRef = useRef(0);
+  const spinRef = useRef<Animation | null>(null);
+  const [holds, setHolds] = useState(0);
   const dragRef = useRef<Drag | null>(null);
   const turnedRef = useRef(false);
   const deckRef = useScratchSound(src, duration);
@@ -60,17 +65,37 @@ export function useDiscScrub(src: string, canResume: boolean, playback: Playback
     Math.min(MAX_SECONDS_PER_TURN, duration / TURNS_PER_CLIP)
   );
 
-  function turnDisc(turns: number) {
-    const spin = discRef.current?.getAnimations()[0];
+  const turnDisc = useCallback((degrees: number) => {
+    discAngleRef.current = (discAngleRef.current + degrees) % 360;
+    if (discRef.current) discRef.current.style.transform = `rotate(${discAngleRef.current}deg)`;
+  }, []);
+
+  const stopSpin = useCallback(() => {
+    const spin = spinRef.current;
     if (!spin) return;
-    const period = SPIN_SECONDS * 1000;
-    const next = (Number(spin.currentTime ?? 0) + turns * period) % period;
-    spin.currentTime = next < 0 ? next + period : next;
-  }
+    spinRef.current = null;
+    turnDisc((spin.effect?.getComputedTiming().progress ?? 0) * 360);
+    spin.cancel();
+  }, [turnDisc]);
+
+  // Every spin is a new animation that is never paused or moved, which is the likely cause of jumps on an iPhone.
+  // Turning the disc frame by frame instead cost two thirds of the frames in Firefox
+  useEffect(() => {
+    if (!spinning) return;
+    const from = discAngleRef.current;
+    spinRef.current =
+      discRef.current?.animate(
+        [{ transform: `rotate(${from}deg)` }, { transform: `rotate(${from + 360}deg)` }],
+        { duration: SPIN_MS / speed, iterations: Infinity }
+      ) ?? null;
+    return stopSpin;
+  }, [spinning, speed, holds, stopSpin]);
 
   function hold(): number | null {
     const time = grab();
-    if (time !== null) deckRef.current?.grab(time);
+    if (time === null) return null;
+    stopSpin();
+    deckRef.current?.grab(time);
     return time;
   }
 
@@ -79,7 +104,9 @@ export function useDiscScrub(src: string, canResume: boolean, playback: Playback
     if (!drag) return;
     dragRef.current = null;
     deckRef.current?.release();
-    if (drag.time !== null) letGo({ canResume });
+    if (drag.time === null) return;
+    letGo({ canResume });
+    setHolds((n) => n + 1);
   }
 
   function handlePointerDown(e: React.PointerEvent<HTMLElement>) {
@@ -126,7 +153,7 @@ export function useDiscScrub(src: string, canResume: boolean, playback: Playback
       endDrag();
       return;
     }
-    turnDisc((time - drag.time) / secondsPerTurn);
+    turnDisc(((time - drag.time) / secondsPerTurn) * 360);
     deckRef.current?.move(time);
     drag.time = time;
   }
