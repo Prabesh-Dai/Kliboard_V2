@@ -7,6 +7,7 @@ import { Upload, X, FileText, FileSpreadsheet, FileIcon, Check, FolderOpen, Circ
 import { ALLOWED_MIME_TYPES, AUDIO_MIME_TYPES, MAX_FILE_SIZE_BYTES } from "@/lib/constants";
 import { fileItemVariants, baseTransition } from "@/lib/animations";
 import { AudioPlayer } from "@/components/space/audio-player";
+import { formatFileSize } from "@/lib/utils";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { PendingFile } from "@/components/space/file-list";
 
@@ -32,12 +33,6 @@ function isTextFile(mimeType: string) {
 
 function isPopupPreviewable(mimeType: string) {
   return isImageFile(mimeType) || isPdfFile(mimeType) || isTextFile(mimeType);
-}
-
-function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 function getFileTypeIcon(mimeType: string) {

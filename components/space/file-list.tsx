@@ -13,6 +13,8 @@ import { fileItemVariants, baseTransition, fadeIn, scaleReveal, screenFade } fro
 import { Skeleton } from "@/components/ui/skeleton";
 import { AudioPlayer } from "@/components/space/audio-player";
 import { ImageLightbox } from "@/components/space/image-lightbox";
+import { AudioLightbox, type OpenClip } from "@/components/space/audio-lightbox";
+import { takeOverPlayback } from "@/hooks/use-audio-playback";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -45,6 +47,7 @@ import {
   Copy,
 } from "lucide-react";
 import { copyImageToClipboard, IMAGE_COPY_MESSAGES } from "@/lib/clipboard";
+import { formatFileSize } from "@/lib/utils";
 
 export interface PendingFile {
   id: string;
@@ -80,12 +83,6 @@ function isImageFile(mimeType: string) {
 
 function isAudioFile(mimeType: string) {
   return mimeType.startsWith("audio/");
-}
-
-function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 function fileUrl(file: Pick<FileRecord, "signed_url">): string {
@@ -381,15 +378,25 @@ export function FileList({
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [viewerId, setViewerId] = useState<string | null>(null);
+  const [openClip, setOpenClip] = useState<OpenClip | null>(null);
 
   const viewableImages = useMemo(
     () => (remoteFiles ?? []).filter((f) => isImageFile(f.mime_type) && f.signed_url),
     [remoteFiles]
   );
 
+  const viewableClips = useMemo(
+    () => (remoteFiles ?? []).filter((f) => isAudioFile(f.mime_type) && f.signed_url),
+    [remoteFiles]
+  );
+
   function handleOpen(file: FileRecord) {
     if (isImageFile(file.mime_type) && file.signed_url) {
       setViewerId(file.id);
+      return;
+    }
+    if (isAudioFile(file.mime_type) && file.signed_url) {
+      setOpenClip({ id: file.id, ...takeOverPlayback(file.signed_url) });
       return;
     }
     handleOpenRemote(file);
@@ -767,6 +774,8 @@ export function FileList({
                         <AudioPlayer
                           src={file.signed_url}
                           variant="hero"
+                          onExpand={isDeleting ? undefined : () => handleOpen(file)}
+                          expandLabel={`Open ${file.filename}`}
                         />
                       ) : (
                         <div className="flex aspect-4/3 items-center justify-center">
@@ -863,6 +872,13 @@ export function FileList({
       images={viewableImages}
       openId={viewerId}
       onOpenIdChange={setViewerId}
+      onDownload={handleDownload}
+      downloadingId={downloadingId}
+    />
+    <AudioLightbox
+      clips={viewableClips}
+      openClip={openClip}
+      onOpenClipChange={setOpenClip}
       onDownload={handleDownload}
       downloadingId={downloadingId}
     />

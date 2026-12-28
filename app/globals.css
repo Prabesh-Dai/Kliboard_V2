@@ -5,6 +5,16 @@
 @plugin "@tailwindcss/typography";
 
 @custom-variant dark (&:is(.dark *));
+@custom-variant player-row {
+  @media (width >= 48rem), (height <= 30rem) {
+    @slot;
+  }
+}
+@custom-variant player-stack {
+  @media (width < 48rem) and (height > 30rem) {
+    @slot;
+  }
+}
 
 @property --fold {
   syntax: "<number>";
