@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type RefObject } from "react";
-import Link from "next/link";
+import { MainLink } from "@/components/shared/main-link";
 import { Popover } from "@base-ui/react/popover";
 import { addMinutes, format, isToday, isTomorrow } from "date-fns";
 import { Lock } from "lucide-react";
@@ -106,13 +106,13 @@ export function DurationPanel({
           <Lock className="size-2.5 shrink-0" />
           {isAnon ? (
             <span>
-              <Link
+              <MainLink
                 href="/login"
                 target={hasUnsavedChanges ? "_blank" : undefined}
                 className="font-medium text-primary underline-offset-4 hover:underline active:underline"
               >
                 Sign in
-              </Link>{" "}
+              </MainLink>{" "}
               to keep it for {options[lastAllowed + 1].label}
             </span>
           ) : (

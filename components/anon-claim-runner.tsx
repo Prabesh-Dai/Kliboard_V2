@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import Link from "next/link";
+import { MainLink } from "@/components/shared/main-link";
 import { ExternalLink } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
 import { getAnonClaims, removeAnonClaim } from "@/lib/anon-claims";
@@ -120,7 +120,7 @@ export function AnonClaimRunner() {
         <ul className="flex flex-col gap-2">
           {claimed.map((space) => (
             <li key={space.id}>
-              <Link
+              <MainLink
                 href={`/${space.name}`}
                 onClick={() => setOpen(false)}
                 className="group flex items-start justify-between gap-3 rounded-lg bg-surface-container-low p-4 transition-colors hover:bg-surface-container"
@@ -134,7 +134,7 @@ export function AnonClaimRunner() {
                   </p>
                 </div>
                 <ExternalLink className="mt-0.5 size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" />
-              </Link>
+              </MainLink>
             </li>
           ))}
         </ul>

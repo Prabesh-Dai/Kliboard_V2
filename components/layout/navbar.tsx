@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import { MainLink } from "@/components/shared/main-link";
 import { useRouter } from "next/navigation";
 import { LayoutGrid, Shield, LogOut } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
@@ -50,28 +50,28 @@ export function Navbar() {
   return (
     <header className="sticky top-0 z-50 w-full bg-surface-dim pt-[env(safe-area-inset-top)]">
       <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-6">
-        <Link
+        <MainLink
           href="/"
           className="font-heading text-base font-medium tracking-tight text-foreground transition-colors hover:text-primary"
         >
           kliboard 2.0
-        </Link>
+        </MainLink>
 
         {!loading && user && (
           <div className="hidden items-center gap-5 sm:flex">
-            <Link
+            <MainLink
               href="/dashboard"
               className="text-sm text-muted-foreground transition-colors hover:text-foreground"
             >
               my spaces
-            </Link>
+            </MainLink>
             {isAdmin && (
-              <Link
+              <MainLink
                 href="/admin"
                 className="text-sm text-muted-foreground transition-colors hover:text-foreground"
               >
                 admin
-              </Link>
+              </MainLink>
             )}
             <span className="h-3.5 w-px bg-muted-foreground/25" />
             <button
@@ -87,12 +87,12 @@ export function Navbar() {
 
         {!loading && !user && (
           <div className="flex items-center gap-5">
-            <Link
+            <MainLink
               href="/login"
               className="text-sm text-muted-foreground transition-colors hover:text-foreground"
             >
               sign in
-            </Link>
+            </MainLink>
             <ThemeToggle />
           </div>
         )}
@@ -101,7 +101,7 @@ export function Navbar() {
           <div className="flex items-center gap-3 sm:hidden">
             <Tooltip>
               <TooltipTrigger
-                render={<Link href="/dashboard" />}
+                render={<MainLink href="/dashboard" />}
                 className="flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground"
                 aria-label="My spaces"
               >
@@ -112,7 +112,7 @@ export function Navbar() {
             {isAdmin && (
               <Tooltip>
                 <TooltipTrigger
-                  render={<Link href="/admin" />}
+                  render={<MainLink href="/admin" />}
                   className="flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground"
                   aria-label="Admin"
                 >

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { MainLink } from "@/components/shared/main-link";
 
 export function Footer() {
   return (
@@ -11,12 +11,12 @@ export function Footer() {
           kliboard &copy; {new Date().getFullYear()}
         </p>
         <div className="flex items-center gap-6">
-          <Link
+          <MainLink
             href="/about"
             className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground transition-colors hover:text-foreground"
           >
             about
-          </Link>
+          </MainLink>
         </div>
       </div>
     </footer>

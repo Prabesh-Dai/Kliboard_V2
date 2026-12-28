@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import NextLink from "next/link";
+import { MainLink } from "@/components/shared/main-link";
 import {
   Dialog,
   DialogContent,
@@ -60,12 +60,12 @@ export function SpacePasswordDialog({
             {loading ? "Opening..." : "Open"}
           </Button>
         </form>
-        <NextLink
+        <MainLink
           href="/"
           className="text-center text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
         >
           Back to home
-        </NextLink>
+        </MainLink>
       </DialogContent>
     </Dialog>
   );

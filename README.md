@@ -43,6 +43,7 @@ Open [http://localhost:3000](http://localhost:3000).
 | `UPSTASH_REDIS_REST_URL` | Upstash Redis URL |
 | `UPSTASH_REDIS_REST_TOKEN` | Upstash Redis token |
 | `CRON_SECRET` | Secret for cron cleanup endpoint |
+| `NEXT_PUBLIC_ROOT_DOMAIN` | Optional. Gives each space a subdomain, e.g. `kliboard.online` in Production only, or `localhost:3000` to try it locally |
 
 ## Scripts
 

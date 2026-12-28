@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { spaceNameSchema } from "@/lib/schemas/space.schema";
+import { spaceUrl } from "@/lib/subdomain";
 
 type Params = Promise<{ name: string }>;
 
@@ -24,7 +25,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
     openGraph: {
       title: shareTitle,
       description,
-      url: `/${name}`,
+      url: spaceUrl(name, ""),
       siteName: "Kliboard",
       type: "website",
       images: [SHARE_IMAGE],

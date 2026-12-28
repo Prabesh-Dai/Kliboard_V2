@@ -31,7 +31,6 @@ function useCountdown(expiresAt?: string) {
   return text;
 }
 import { useRouter } from "next/navigation";
-import NextLink from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   useSpace,
@@ -79,6 +78,9 @@ import { SpacePasswordDialog } from "@/components/space/space-password-dialog";
 import { ClipboardBar } from "@/components/space/clipboard-bar";
 import { ChangeWash } from "@/components/space/change-wash";
 import { useCopied } from "@/hooks/use-copied";
+import { useMainHref } from "@/hooks/use-main-href";
+import { spaceUrl } from "@/lib/subdomain";
+import { MainLink } from "@/components/shared/main-link";
 import { useReveal } from "@/hooks/use-reveal";
 import { useSettle } from "@/hooks/use-settle";
 import { getChangedLines, type WashLine } from "@/lib/changed-lines";
@@ -139,6 +141,7 @@ interface SpacePageContentProps {
 
 export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageContentProps) {
   const router = useRouter();
+  const mainHref = useMainHref();
   const { user, loading: authLoading } = useAuth();
   const isAnon = !authLoading && !user;
   const spaceQuery = useSpace(name);
@@ -730,7 +733,7 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
 
   async function copyLink(): Promise<boolean> {
     try {
-      await navigator.clipboard.writeText(`${window.location.origin}/${name}`);
+      await navigator.clipboard.writeText(spaceUrl(name, window.location.origin));
       showLinkCopied();
       return true;
     } catch (err) {
@@ -1006,7 +1009,7 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
 
   function handleSaveButtonClick() {
     if (saveState === "claim") void handleClaim();
-    else if (saveState === "login") router.push("/login");
+    else if (saveState === "login") router.push(mainHref("/login"));
     else if (saveState === "delete") setConfirmEmptyDelete(true);
     else handleSaveClick();
   }
@@ -1019,7 +1022,7 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
       queryClient.removeQueries({ queryKey: filesQueryKey(space.name) });
       toast.success("Space deleted");
       setConfirmEmptyDelete(false);
-      router.push("/");
+      router.push(mainHref("/"));
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Failed to delete space";
       toast.error(msg);
@@ -1467,12 +1470,12 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
                             {isClaiming ? "Claiming..." : "Claim space"}
                           </button>
                         ) : !user ? (
-                          <NextLink
+                          <MainLink
                             href="/login"
                             className="-m-3 p-3 text-xs font-medium text-primary underline-offset-4 hover:underline active:underline"
                           >
                             {showClaimLoginCTA ? "Log in to claim" : "Log in to add files"}
-                          </NextLink>
+                          </MainLink>
                         ) : (
                           <p className="text-xs font-medium text-muted-foreground">
                             Uploads locked by owner

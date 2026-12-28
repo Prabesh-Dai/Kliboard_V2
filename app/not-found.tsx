@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { MainLink } from "@/components/shared/main-link";
 import { Button } from "@/components/ui/button";
 import { FileQuestion } from "lucide-react";
 
@@ -10,7 +10,7 @@ export default function NotFound() {
       <p className="mt-2 text-muted-foreground">
         This page does not exist.
       </p>
-      <Button className="mt-8" nativeButton={false} render={<Link href="/" />}>
+      <Button className="mt-8" nativeButton={false} render={<MainLink href="/" />}>
         Go Home
       </Button>
     </div>

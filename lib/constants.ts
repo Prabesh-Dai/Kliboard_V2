@@ -27,6 +27,9 @@ export const RESERVED_NAMES = [
   "security", "support", "verification", "verify",
 ];
 
+// These spaces stay at /name: the subdomain is taken or looks like part of the service
+export const PATH_ONLY_NAMES = ["assets", "cdn", "email", "ftp", "mail", "secure", "smtp", "stackd", "static"];
+
 export const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
 export const MAX_SPACE_STORAGE_BYTES = 50 * 1024 * 1024;
 export const MAX_FILES_PER_SPACE = 5;

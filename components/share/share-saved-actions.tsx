@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Link as LinkIcon } from "lucide-react";
 import { addAnonClaim } from "@/lib/anon-claims";
 import { SHARE_CLAIM_COOKIE } from "@/lib/constants";
+import { spaceUrl } from "@/lib/subdomain";
 
 function takeShareClaim(spaceName: string): string | null {
   const entry = document.cookie
@@ -30,7 +31,7 @@ export function ShareSavedActions({ name }: { name: string }) {
 
   async function handleCopyLink() {
     try {
-      await navigator.clipboard.writeText(`${window.location.origin}/${name}`);
+      await navigator.clipboard.writeText(spaceUrl(name, window.location.origin));
       toast.success("Link copied to clipboard");
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Copy failed";
