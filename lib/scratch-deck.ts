@@ -1,5 +1,5 @@
 const SAMPLE_RATE = 32000;
-const SLEEP_DELAY_MS = 500;
+const FROZEN_AFTER_MS = 1000;
 
 export const MAX_SCRATCH_SECONDS = 600;
 
@@ -43,6 +43,10 @@ class ScratchProcessor extends AudioWorkletProcessor {
 
   receive({ type, samples, rate, time }) {
     if (type === "load") {
+      const scale = rate / this.sampleRate;
+      this.position *= scale;
+      this.target *= scale;
+      this.speed *= scale;
       this.samples = samples;
       this.sampleRate = rate;
     } else if (type === "unload") {
@@ -169,15 +173,15 @@ function mixToMono(audio: AudioBuffer): Float32Array<ArrayBuffer> {
   return mono;
 }
 
-export function createScratchDeck(): ScratchDeck | null {
+export function createScratchDeck(onFrozen: () => void): ScratchDeck | null {
   if (typeof AudioWorkletNode === "undefined") return null;
 
   const ctx = new AudioContext();
   const volume = ctx.createGain();
   volume.connect(ctx.destination);
   let port: MessagePort | null = null;
-  let sleepTimer: ReturnType<typeof setTimeout> | undefined;
   let closed = false;
+  let lastSeen = { clock: -1, at: 0 };
 
   function warnIfOpen(message: string) {
     return (err: unknown) => {
@@ -202,22 +206,22 @@ export function createScratchDeck(): ScratchDeck | null {
     .finally(() => URL.revokeObjectURL(moduleUrl));
 
   function wake() {
-    clearTimeout(sleepTimer);
     if (closed) return;
-    ctx.resume().catch(warnIfOpen("Scratch sound could not start"));
+    if (ctx.state !== "running") {
+      ctx.resume().catch(warnIfOpen("Scratch sound could not start"));
+      return;
+    }
+    const now = performance.now();
+    if (ctx.currentTime === lastSeen.clock) {
+      if (now - lastSeen.at > FROZEN_AFTER_MS) onFrozen();
+      return;
+    }
+    lastSeen = { clock: ctx.currentTime, at: now };
   }
 
-  function sleepSoon() {
-    clearTimeout(sleepTimer);
-    sleepTimer = setTimeout(() => {
-      if (ctx.state !== "running") return;
-      ctx.suspend().catch(warnIfOpen("Scratch sound could not pause"));
-    }, SLEEP_DELAY_MS);
-  }
-
-  // iPhones only allow sound that was first started by the tap that opened the viewer
+  // iPhones only allow sound that was first started by the tap that opened the viewer. It then stays on:
+  // stopping and starting it for every touch made the clip itself stall there
   wake();
-  sleepSoon();
 
   return {
     async load(src, signal) {
@@ -239,11 +243,10 @@ export function createScratchDeck(): ScratchDeck | null {
     move: (time) => port?.postMessage({ type: "move", time }),
     release: () => {
       port?.postMessage({ type: "release" });
-      sleepSoon();
+      wake();
     },
     close: () => {
       closed = true;
-      clearTimeout(sleepTimer);
       ctx.close().catch((err) => console.warn("Scratch sound could not close", err));
     },
   };

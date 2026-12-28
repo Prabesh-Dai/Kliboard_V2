@@ -61,6 +61,8 @@ export function RecordPlayer({
   const playback = useAudioPlayback(src);
   const {
     audioRef,
+    positionRef,
+    cancelPendingPlay,
     barRef,
     fillRef,
     thumbRef,
@@ -82,15 +84,18 @@ export function RecordPlayer({
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
+    positionRef.current = resume.time;
     if (audio.currentTime !== resume.time) audio.currentTime = resume.time;
     if (resume.playing) {
       audio.play().catch((err) => console.warn("Audio resume failed", err));
     }
-  }, [resume, audioRef]);
+  }, [resume, audioRef, positionRef]);
 
   useEffect(() => {
-    if (!open) audioRef.current?.pause();
-  }, [open, audioRef]);
+    if (open) return;
+    cancelPendingPlay();
+    audioRef.current?.pause();
+  }, [open, audioRef, cancelPendingPlay]);
 
   useEffect(() => {
     const audio = audioRef.current;

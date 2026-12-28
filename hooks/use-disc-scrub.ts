@@ -10,8 +10,8 @@ export const SPIN_SECONDS = 5;
 const TURNS_PER_CLIP = 3;
 const MIN_SECONDS_PER_TURN = 0.5;
 const MAX_SECONDS_PER_TURN = 3;
-const DRAG_THRESHOLD_PX = 4;
-const LABEL_DRAG_THRESHOLD_PX = 10;
+const MOUSE_TAP_PX = 10;
+const FINGER_TAP_PX = 16;
 const LABEL_RADIUS = 0.335;
 const DEAD_CENTRE = 0.15;
 
@@ -37,6 +37,18 @@ function placeOnDisc(e: React.MouseEvent<HTMLElement>): { angle: number | null; 
   };
 }
 
+// Without this the browser holds back a finger's first movements, in case it's a tap
+function followFingerAtOnce(disc: HTMLElement | null) {
+  if (!disc) return;
+  function onTouchStart(e: TouchEvent) {
+    const { clientX, clientY } = e.changedTouches[0];
+    const { distance } = fromCentre(e.currentTarget as Element, clientX, clientY);
+    if (e.cancelable && distance > LABEL_RADIUS) e.preventDefault();
+  }
+  disc.addEventListener("touchstart", onTouchStart, { passive: false });
+  return () => disc.removeEventListener("touchstart", onTouchStart);
+}
+
 export function useDiscScrub(src: string, canResume: boolean, playback: Playback) {
   const { duration, grab, moveGrab, letGo, togglePlay } = playback;
   const discRef = useRef<HTMLDivElement>(null);
@@ -56,6 +68,12 @@ export function useDiscScrub(src: string, canResume: boolean, playback: Playback
     spin.currentTime = next < 0 ? next + period : next;
   }
 
+  function hold(): number | null {
+    const time = grab();
+    if (time !== null) deckRef.current?.grab(time);
+    return time;
+  }
+
   function endDrag() {
     const drag = dragRef.current;
     if (!drag) return;
@@ -65,18 +83,20 @@ export function useDiscScrub(src: string, canResume: boolean, playback: Playback
   }
 
   function handlePointerDown(e: React.PointerEvent<HTMLElement>) {
-    if (dragRef.current || e.button !== 0) return;
+    if (e.button !== 0 || (dragRef.current && !e.isPrimary)) return;
+    endDrag();
     e.currentTarget.setPointerCapture(e.pointerId);
     deckRef.current?.wake();
-    turnedRef.current = false;
     const { angle, onLabel } = placeOnDisc(e);
+    const tapDistance = e.pointerType === "mouse" ? MOUSE_TAP_PX : FINGER_TAP_PX;
+    turnedRef.current = !onLabel;
     dragRef.current = {
       pointerId: e.pointerId,
       startX: e.clientX,
       startY: e.clientY,
-      threshold: onLabel ? LABEL_DRAG_THRESHOLD_PX : DRAG_THRESHOLD_PX,
+      threshold: onLabel ? tapDistance : 0,
       angle,
-      time: null,
+      time: onLabel ? null : hold(),
     };
   }
 
@@ -92,9 +112,8 @@ export function useDiscScrub(src: string, canResume: boolean, playback: Playback
         return;
       }
       turnedRef.current = true;
-      drag.time = grab();
+      drag.time = hold();
       if (drag.time === null) return;
-      deckRef.current?.grab(drag.time);
     }
 
     const previous = drag.angle;
@@ -123,6 +142,7 @@ export function useDiscScrub(src: string, canResume: boolean, playback: Playback
   return {
     discRef,
     dragProps: {
+      ref: followFingerAtOnce,
       onPointerDown: handlePointerDown,
       onPointerMove: handlePointerMove,
       onPointerUp: handlePointerEnd,
