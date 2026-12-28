@@ -1530,7 +1530,7 @@ export function SpacePageContent({ name, isAdmin: isAdminMode }: SpacePageConten
                 </div>
                 <FileList
                   spaceName={space?.name ?? name}
-                  canDelete={canModify && !isNewSpace}
+                  canModify={canModify && !isNewSpace}
                   pendingFiles={isSaving ? pendingFiles : []}
                   onRemovePending={handleRemovePending}
                   viewMode={fileViewMode}

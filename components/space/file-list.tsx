@@ -12,9 +12,13 @@ import { useSpaceFileList, type FileRecord } from "@/hooks/use-file-list";
 import { fileItemVariants, baseTransition, fadeIn, scaleReveal, screenFade } from "@/lib/animations";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AudioPlayer } from "@/components/space/audio-player";
-import { ImageLightbox } from "@/components/space/image-lightbox";
-import { AudioLightbox, type OpenClip } from "@/components/space/audio-lightbox";
-import { takeOverPlayback } from "@/hooks/use-audio-playback";
+import {
+  MediaLightbox,
+  openViewer,
+  type OpenFile,
+  type ViewableFile,
+} from "@/components/space/media-lightbox";
+import { RenameFileDialog } from "@/components/space/rename-file-dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -45,9 +49,10 @@ import {
   EllipsisVertical,
   Music,
   Copy,
+  Pencil,
 } from "lucide-react";
 import { copyImageToClipboard, IMAGE_COPY_MESSAGES } from "@/lib/clipboard";
-import { formatFileSize } from "@/lib/utils";
+import { formatFileSize, isAudioFile } from "@/lib/utils";
 
 export interface PendingFile {
   id: string;
@@ -59,7 +64,7 @@ export interface PendingFile {
 
 interface FileListProps {
   spaceName: string;
-  canDelete: boolean;
+  canModify: boolean;
   pendingFiles: PendingFile[];
   onRemovePending: (id: string) => void;
   viewMode: "grid" | "list";
@@ -81,8 +86,8 @@ function isImageFile(mimeType: string) {
   return IMAGE_TYPES.includes(mimeType);
 }
 
-function isAudioFile(mimeType: string) {
-  return mimeType.startsWith("audio/");
+function isViewable(file: FileRecord): file is ViewableFile {
+  return Boolean(file.signed_url) && (isImageFile(file.mime_type) || isAudioFile(file.mime_type));
 }
 
 function fileUrl(file: Pick<FileRecord, "signed_url">): string {
@@ -200,22 +205,24 @@ function FadeInImage({
 
 function FileActionsMenu({
   file,
-  canDelete,
+  canModify,
   willEmptySpace = false,
   onOpen,
   onDownload,
   onShare,
+  onRename,
   onDelete,
   isDeleting = false,
   isDownloading = false,
   isCopied = false,
 }: {
   file: FileRecord;
-  canDelete: boolean;
+  canModify: boolean;
   willEmptySpace?: boolean;
   onOpen: (file: FileRecord) => void;
   onDownload: (file: FileRecord) => void;
   onShare: (file: FileRecord) => void;
+  onRename: (file: FileRecord) => void;
   onDelete: (file: FileRecord) => void;
   isDeleting?: boolean;
   isDownloading?: boolean;
@@ -286,11 +293,17 @@ function FileActionsMenu({
             )}
             {isCopied ? "Link copied" : "Share"}
           </DropdownMenuItem>
-          {canDelete && (
-            <DropdownMenuItem className="cursor-pointer text-destructive focus:text-destructive" onClick={() => setConfirmDelete(true)}>
-              <Trash2 className="mr-2 size-3.5" />
-              Delete
-            </DropdownMenuItem>
+          {canModify && (
+            <>
+              <DropdownMenuItem className="cursor-pointer" onClick={() => onRename(file)}>
+                <Pencil className="mr-2 size-3.5" />
+                Rename
+              </DropdownMenuItem>
+              <DropdownMenuItem className="cursor-pointer text-destructive focus:text-destructive" onClick={() => setConfirmDelete(true)}>
+                <Trash2 className="mr-2 size-3.5" />
+                Delete
+              </DropdownMenuItem>
+            </>
           )}
         </DropdownMenuContent>
       </DropdownMenu>
@@ -327,15 +340,24 @@ type UnifiedItem =
   | { kind: "remote"; data: FileRecord }
   | { kind: "pending"; data: PendingFile };
 
+const UPLOAD_PATH_PREFIX = /^[^/]+\/[0-9a-f-]{36}-/;
+
+// The name in the storage path survives a rename, so the card stays mounted
+function storedFileKey(file: FileRecord): string {
+  return `${file.storage_path.replace(UPLOAD_PATH_PREFIX, "")}-${file.size_bytes}`;
+}
+
+function pendingFileKey({ file }: PendingFile): string {
+  return `${file.name}-${file.size}`;
+}
+
 function itemKey(item: UnifiedItem): string {
-  return item.kind === "pending"
-    ? `file-${item.data.file.name}-${item.data.file.size}`
-    : `file-${item.data.filename}-${item.data.size_bytes}`;
+  return `file-${item.kind === "pending" ? pendingFileKey(item.data) : storedFileKey(item.data)}`;
 }
 
 export function FileList({
   spaceName,
-  canDelete,
+  canModify,
   pendingFiles,
   onRemovePending,
   viewMode,
@@ -356,13 +378,12 @@ export function FileList({
     const remoteKeys = new Set<string>();
     if (remoteFiles) {
       for (const r of remoteFiles) {
-        remoteKeys.add(`${r.filename}-${r.size_bytes}`);
+        remoteKeys.add(storedFileKey(r));
       }
     }
     const list: UnifiedItem[] = [];
     for (const p of pendingFiles) {
-      const k = `${p.file.name}-${p.file.size}`;
-      if (!remoteKeys.has(k)) {
+      if (!remoteKeys.has(pendingFileKey(p))) {
         list.push({ kind: "pending", data: p });
       }
     }
@@ -377,29 +398,14 @@ export function FileList({
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [viewerId, setViewerId] = useState<string | null>(null);
-  const [openClip, setOpenClip] = useState<OpenClip | null>(null);
+  const [openFile, setOpenFile] = useState<OpenFile | null>(null);
+  const [renaming, setRenaming] = useState<{ file: FileRecord; open: boolean } | null>(null);
 
-  const viewableImages = useMemo(
-    () => (remoteFiles ?? []).filter((f) => isImageFile(f.mime_type) && f.signed_url),
-    [remoteFiles]
-  );
-
-  const viewableClips = useMemo(
-    () => (remoteFiles ?? []).filter((f) => isAudioFile(f.mime_type) && f.signed_url),
-    [remoteFiles]
-  );
+  const viewableFiles = useMemo(() => (remoteFiles ?? []).filter(isViewable), [remoteFiles]);
 
   function handleOpen(file: FileRecord) {
-    if (isImageFile(file.mime_type) && file.signed_url) {
-      setViewerId(file.id);
-      return;
-    }
-    if (isAudioFile(file.mime_type) && file.signed_url) {
-      setOpenClip({ id: file.id, ...takeOverPlayback(file.signed_url) });
-      return;
-    }
-    handleOpenRemote(file);
+    if (isViewable(file)) setOpenFile(openViewer(file));
+    else handleOpenRemote(file);
   }
 
   async function handleShare(file: FileRecord) {
@@ -597,7 +603,7 @@ export function FileList({
                       </p>
                     </div>
                     <div className={`transition-opacity ${isDeleting ? "pointer-events-none opacity-0" : "opacity-100 md:opacity-0 md:group-hover:opacity-100"}`}>
-                      <FileActionsMenu file={file} canDelete={canDelete} willEmptySpace={willEmptySpace} onOpen={handleOpen} onDownload={handleDownload} onShare={handleShare} onDelete={handleDeleteRemote} isDeleting={deletingId === file.id} isDownloading={downloadingId === file.id} isCopied={copiedId === file.id} />
+                      <FileActionsMenu file={file} canModify={canModify} willEmptySpace={willEmptySpace} onOpen={handleOpen} onDownload={handleDownload} onShare={handleShare} onRename={(target) => setRenaming({ file: target, open: true })} onDelete={handleDeleteRemote} isDeleting={deletingId === file.id} isDownloading={downloadingId === file.id} isCopied={copiedId === file.id} />
                     </div>
                   </div>
                   {isAudio && file.signed_url && (
@@ -790,7 +796,7 @@ export function FileList({
                         {formatDistanceToNow(new Date(file.created_at), { addSuffix: true })}
                       </p>
                       <div className="absolute top-2 right-2" onClick={(e) => e.stopPropagation()}>
-                        <FileActionsMenu file={file} canDelete={canDelete} willEmptySpace={willEmptySpace} onOpen={handleOpen} onDownload={handleDownload} onShare={handleShare} onDelete={handleDeleteRemote} isDeleting={deletingId === file.id} isDownloading={downloadingId === file.id} isCopied={copiedId === file.id} />
+                        <FileActionsMenu file={file} canModify={canModify} willEmptySpace={willEmptySpace} onOpen={handleOpen} onDownload={handleDownload} onShare={handleShare} onRename={(target) => setRenaming({ file: target, open: true })} onDelete={handleDeleteRemote} isDeleting={deletingId === file.id} isDownloading={downloadingId === file.id} isCopied={copiedId === file.id} />
                       </div>
                     </div>
                   </motion.div>
@@ -858,7 +864,7 @@ export function FileList({
                       })}
                     </p>
                     <div className="absolute top-2 right-2" onClick={(e) => e.stopPropagation()}>
-                      <FileActionsMenu file={file} canDelete={canDelete} willEmptySpace={willEmptySpace} onOpen={handleOpen} onDownload={handleDownload} onShare={handleShare} onDelete={handleDeleteRemote} isDeleting={deletingId === file.id} isDownloading={downloadingId === file.id} isCopied={copiedId === file.id} />
+                      <FileActionsMenu file={file} canModify={canModify} willEmptySpace={willEmptySpace} onOpen={handleOpen} onDownload={handleDownload} onShare={handleShare} onRename={(target) => setRenaming({ file: target, open: true })} onDelete={handleDeleteRemote} isDeleting={deletingId === file.id} isDownloading={downloadingId === file.id} isCopied={copiedId === file.id} />
                     </div>
                   </div>
                 </motion.div>
@@ -868,19 +874,18 @@ export function FileList({
         </motion.div>
       )}
     </AnimatePresence>
-    <ImageLightbox
-      images={viewableImages}
-      openId={viewerId}
-      onOpenIdChange={setViewerId}
+    <MediaLightbox
+      files={viewableFiles}
+      openFile={openFile}
+      onOpenFileChange={setOpenFile}
       onDownload={handleDownload}
       downloadingId={downloadingId}
     />
-    <AudioLightbox
-      clips={viewableClips}
-      openClip={openClip}
-      onOpenClipChange={setOpenClip}
-      onDownload={handleDownload}
-      downloadingId={downloadingId}
+    <RenameFileDialog
+      spaceName={spaceName}
+      file={renaming?.file ?? null}
+      open={renaming?.open ?? false}
+      onClose={() => setRenaming((prev) => prev && { ...prev, open: false })}
     />
     </>
   );

@@ -5,8 +5,8 @@
 @plugin "@tailwindcss/typography";
 
 @custom-variant dark (&:is(.dark *));
-@custom-variant player-row {
-  @media (width >= 48rem), (height <= 30rem) {
+@custom-variant player-short {
+  @media (height <= 30rem) {
     @slot;
   }
 }

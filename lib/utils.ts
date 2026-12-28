@@ -11,6 +11,10 @@ export function formatFileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
+export function isAudioFile(mimeType: string): boolean {
+  return mimeType.startsWith("audio/")
+}
+
 export function formatClipTime(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return "0:00"
   const m = Math.floor(seconds / 60)

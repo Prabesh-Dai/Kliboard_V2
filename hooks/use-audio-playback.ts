@@ -82,10 +82,12 @@ export function useAudioPlayback(src: string) {
   const thumbRef = useRef<HTMLDivElement>(null);
   const playedClipRef = useRef<HTMLDivElement>(null);
   const endHoldRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const grabRef = useRef<{ time: number; resume: boolean } | null>(null);
   const [playing, setPlaying] = useState(false);
   const [current, setCurrent] = useState(0);
   const [statedDuration, setStatedDuration] = useState(0);
   const [scrubbing, setScrubbing] = useState(false);
+  const [grabbed, setGrabbed] = useState(false);
   const [shownSrc, setShownSrc] = useState(src);
   const [, setDecodedSrc] = useState<string | null>(null);
   const decoded = decodedBySrc.get(src);
@@ -100,6 +102,7 @@ export function useAudioPlayback(src: string) {
     setCurrent(0);
     setStatedDuration(0);
     setScrubbing(false);
+    setGrabbed(false);
   }
 
   function applyProgress(pct: number) {
@@ -127,7 +130,13 @@ export function useAudioPlayback(src: string) {
     a.muted = muted;
   }, [level, muted]);
 
-  useEffect(() => () => clearTimeout(endHoldRef.current), [src]);
+  useEffect(
+    () => () => {
+      clearTimeout(endHoldRef.current);
+      grabRef.current = null;
+    },
+    [src]
+  );
 
   useEffect(() => {
     if (decodedBySrc.has(src)) return;
@@ -155,8 +164,53 @@ export function useAudioPlayback(src: string) {
   function togglePlay() {
     const a = audioRef.current;
     if (!a) return;
+    if (grabRef.current) {
+      grabRef.current.resume = !grabRef.current.resume;
+      setPlaying(grabRef.current.resume);
+      return;
+    }
     if (a.paused) play();
     else a.pause();
+  }
+
+  function restart() {
+    const a = audioRef.current;
+    if (!a || grabRef.current) return;
+    clearTimeout(endHoldRef.current);
+    a.currentTime = 0;
+    setCurrent(0);
+    applyProgress(0);
+  }
+
+  function grab(): number | null {
+    const a = audioRef.current;
+    if (!a || !duration || !a.seekable.length) return null;
+    clearTimeout(endHoldRef.current);
+    const time = Math.min(a.currentTime, duration);
+    grabRef.current = { time, resume: !a.paused };
+    a.pause();
+    setGrabbed(true);
+    return time;
+  }
+
+  function moveGrab(time: number): boolean {
+    if (!grabRef.current) return false;
+    grabRef.current.time = time;
+    setCurrent(time);
+    applyProgress((time / duration) * 100);
+    return true;
+  }
+
+  function letGo({ canResume }: { canResume: boolean }) {
+    const a = audioRef.current;
+    const held = grabRef.current;
+    grabRef.current = null;
+    setGrabbed(false);
+    if (!a || !held) return;
+    a.currentTime = held.time;
+    if (held.time >= duration) handleEnded();
+    else if (held.resume && canResume) play();
+    else setPlaying(false);
   }
 
   function seekToClientX(clientX: number) {
@@ -172,6 +226,7 @@ export function useAudioPlayback(src: string) {
   }
 
   function startScrub(clientX: number) {
+    if (grabRef.current) return;
     setScrubbing(true);
     seekToClientX(clientX);
   }
@@ -209,7 +264,7 @@ export function useAudioPlayback(src: string) {
     function tick() {
       const a = audioRef.current;
       if (a && duration > 0) {
-        applyProgress((a.currentTime / duration) * 100);
+        applyProgress(((grabRef.current?.time ?? a.currentTime) / duration) * 100);
       }
       raf = requestAnimationFrame(tick);
     }
@@ -234,12 +289,14 @@ export function useAudioPlayback(src: string) {
     src,
     preload: "auto",
     onTimeUpdate: (e) => {
-      if (!e.currentTarget.ended) setCurrent(e.currentTarget.currentTime);
+      if (!e.currentTarget.ended && !grabRef.current) setCurrent(e.currentTarget.currentTime);
     },
     onLoadedMetadata: (e) => setStatedDuration(e.currentTarget.duration),
     onDurationChange: (e) => setStatedDuration(e.currentTarget.duration),
     onEnded: handleEnded,
-    onPause: () => setPlaying(false),
+    onPause: () => {
+      if (!grabRef.current) setPlaying(false);
+    },
     onPlay: (e) => {
       clearTimeout(endHoldRef.current);
       pauseOtherPlayers(e.currentTarget);
@@ -256,10 +313,15 @@ export function useAudioPlayback(src: string) {
     playedClipRef,
     audioProps,
     playing,
+    grabbed,
     current,
     duration,
     peaks,
     togglePlay,
     startScrub,
+    restart,
+    grab,
+    moveGrab,
+    letGo,
   };
 }

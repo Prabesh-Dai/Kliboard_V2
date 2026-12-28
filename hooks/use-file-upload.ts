@@ -4,7 +4,8 @@ import { useState, useCallback } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createClient } from "@/lib/supabase/client";
 import { friendlyUploadError } from "@/lib/upload-errors";
-import { filesQueryKey, isAccessLost, toSpaceError } from "@/hooks/use-space";
+import type { FileRecord } from "@/hooks/use-file-list";
+import { filesQueryKey, isAccessLost, toSpaceError, type SpaceError } from "@/hooks/use-space";
 import { makeThumbnail, thumbnailPath, withThumbnails } from "@/lib/thumbnails";
 
 const MAX_CONCURRENT = 3;
@@ -276,8 +277,34 @@ export function useBatchFileUpload() {
 
 export function useSpaceFiles(spaceName: string) {
   const queryClient = useQueryClient();
+  const queryKey = filesQueryKey(spaceName);
 
   return {
+    renameFile: useMutation({
+      mutationFn: async ({ fileId, name }: { fileId: string; name: string }) => {
+        const res = await fetch(`/api/spaces/${spaceName}/files/${fileId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name }),
+        });
+        if (!res.ok) throw await toSpaceError(res, "Couldn't rename the file");
+        return (await res.json()) as Pick<FileRecord, "id" | "filename">;
+      },
+      onSuccess: async ({ id, filename }) => {
+        await queryClient.cancelQueries({ queryKey });
+        queryClient.setQueryData<FileRecord[]>(queryKey, (files) =>
+          files?.map((file) => (file.id === id ? { ...file, filename } : file))
+        );
+      },
+      onError: (err) => {
+        if (isAccessLost(err)) {
+          queryClient.invalidateQueries({ queryKey: ["space"] });
+        }
+        if ((err as SpaceError).status === 404) {
+          queryClient.invalidateQueries({ queryKey });
+        }
+      },
+    }),
     deleteFile: useMutation({
       mutationFn: async (fileId: string) => {
         const res = await fetch(`/api/spaces/${spaceName}/files/${fileId}`, {

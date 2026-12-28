@@ -30,6 +30,7 @@ export const RESERVED_NAMES = [
 // Anyone can create a space, so opening this up would let strangers put any name in front of the domain
 export const SUBDOMAIN_SPACES = ["masu"];
 
+export const MAX_FILENAME_LENGTH = 255;
 export const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
 export const MAX_SPACE_STORAGE_BYTES = 50 * 1024 * 1024;
 export const MAX_FILES_PER_SPACE = 5;

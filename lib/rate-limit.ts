@@ -26,6 +26,10 @@ export const updateRateLimiter = isDev
   ? noopLimiter
   : new Ratelimit({ redis: getRedis(), limiter: Ratelimit.slidingWindow(30, "1 h"), prefix: "rl:update" });
 
+export const renameRateLimiter = isDev
+  ? noopLimiter
+  : new Ratelimit({ redis: getRedis(), limiter: Ratelimit.slidingWindow(60, "1 h"), prefix: "rl:rename" });
+
 export const readRateLimiter = isDev
   ? noopLimiter
   : new Ratelimit({ redis: getRedis(), limiter: Ratelimit.slidingWindow(100, "1 h"), prefix: "rl:read" });
