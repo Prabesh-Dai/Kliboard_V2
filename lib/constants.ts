@@ -27,8 +27,8 @@ export const RESERVED_NAMES = [
   "security", "support", "verification", "verify",
 ];
 
-// These spaces stay at /name: the subdomain is taken or looks like part of the service
-export const PATH_ONLY_NAMES = ["assets", "cdn", "email", "ftp", "mail", "secure", "smtp", "stackd", "static"];
+// Anyone can create a space, so opening this up would let strangers put any name in front of the domain
+export const SUBDOMAIN_SPACES = ["masu"];
 
 export const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
 export const MAX_SPACE_STORAGE_BYTES = 50 * 1024 * 1024;

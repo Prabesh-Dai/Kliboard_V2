@@ -53,12 +53,24 @@ export const scaleReveal: Variants = {
   exit: { opacity: 0, scale: 0.97 },
 };
 
-export const staggerContainer: Variants = {
+export const cardGrid: Variants = {
   hidden: {},
-  visible: {
-    transition: { staggerChildren: 0.05, delayChildren: 0.02 },
-  },
-  exit: {},
+  visible: (delay: number) => ({
+    transition: { staggerChildren: 0.05, delayChildren: delay },
+  }),
+  exit: { opacity: 0, transition: { duration: DURATION.fast, ease: EASE_OUT } },
+};
+
+// Same rise and speed as .animate-enter in globals.css
+export const cardEnter: Variants = {
+  hidden: (isMobile: boolean) => ({ opacity: 0.01, y: isMobile ? 16 : 8 }),
+  visible: (isMobile: boolean) => ({
+    opacity: 1,
+    y: 0,
+    transition: isMobile
+      ? { duration: 0.4, ease: EASE_GENTLE }
+      : { duration: DURATION.base, ease: EASE_OUT },
+  }),
 };
 
 export const screenFade: Variants = {

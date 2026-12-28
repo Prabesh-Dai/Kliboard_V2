@@ -7,7 +7,8 @@ import { format } from "date-fns";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useRecentSpaces, useAllRecentSpaces } from "@/hooks/use-space";
 import { useAuth } from "@/components/auth-provider";
-import { screenFade } from "@/lib/animations";
+import { useIsMobile } from "@/hooks/use-is-mobile";
+import { cardEnter, cardGrid, screenFade, screenReveal } from "@/lib/animations";
 import { FileText, Paperclip, FolderOpen, CircleDashed, Lock, LockOpen, Loader2 } from "lucide-react";
 import {
   Dialog,
@@ -17,6 +18,8 @@ import {
 } from "@/components/ui/dialog";
 
 const GRID_LIMIT = 6;
+// Lets the "recently visited" title start first when there is no placeholder to replace
+const DELAY_AFTER_TITLE = 0.17;
 
 function getIcon(hasText: boolean, hasFiles: boolean) {
   if (hasText && hasFiles) return FolderOpen;
@@ -124,6 +127,8 @@ export function RecentSpacesGrid() {
   const { data: spaces, isLoading, error } = useRecentSpaces();
   const { user } = useAuth();
   const showLock = Boolean(user);
+  const isMobile = useIsMobile();
+  const [startedLoading] = useState(isLoading);
   const [open, setOpen] = useState(false);
   const { data: allSpaces, isLoading: allLoading } = useAllRecentSpaces(open);
   const gridSpaces = spaces?.slice(0, GRID_LIMIT) ?? [];
@@ -134,17 +139,18 @@ export function RecentSpacesGrid() {
   return (
     <>
       <div className="relative min-h-28">
-        <AnimatePresence mode="popLayout" initial={false}>
+        <AnimatePresence mode="popLayout">
           {isLoading ? (
             <motion.div
               key="skeleton"
-              variants={screenFade}
+              variants={screenReveal}
               exit="exit"
-              className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
             >
-              {Array.from({ length: 3 }).map((_, i) => (
-                <Skeleton key={i} className="h-19 rounded-lg" />
-              ))}
+              <div className="animate-enter animate-enter-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {Array.from({ length: 3 }).map((_, i) => (
+                  <Skeleton key={i} className="h-19 rounded-lg" />
+                ))}
+              </div>
             </motion.div>
           ) : error || !gridSpaces.length ? (
             <motion.div
@@ -160,18 +166,19 @@ export function RecentSpacesGrid() {
           ) : (
             <motion.div
               key="grid"
-              variants={screenFade}
+              variants={cardGrid}
+              custom={startedLoading ? 0 : DELAY_AFTER_TITLE}
               initial="hidden"
               animate="visible"
               exit="exit"
               className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
             >
               {gridSpaces.map((space) => (
-                <div key={space.id}>
+                <motion.div key={space.id} variants={cardEnter} custom={isMobile}>
                   <Link href={`/${space.name}`}>
                     <SpaceCard space={space} showLock={showLock} />
                   </Link>
-                </div>
+                </motion.div>
               ))}
             </motion.div>
           )}

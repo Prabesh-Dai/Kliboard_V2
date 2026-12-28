@@ -1,5 +1,4 @@
-import { PATH_ONLY_NAMES } from "@/lib/constants";
-import { spaceNameSchema } from "@/lib/schemas/space.schema";
+import { SUBDOMAIN_SPACES } from "@/lib/constants";
 
 export const ROOT_DOMAIN = process.env.NEXT_PUBLIC_ROOT_DOMAIN?.toLowerCase() ?? "";
 
@@ -24,13 +23,7 @@ export function getSubdomain(host: string | null): string | null {
 }
 
 export function hasOwnSubdomain(name: string): boolean {
-  const label = name.toLowerCase();
-  return (
-    Boolean(ROOT_DOMAIN) &&
-    !label.startsWith("xn--") &&
-    !PATH_ONLY_NAMES.includes(label) &&
-    spaceNameSchema.safeParse(label).success
-  );
+  return Boolean(ROOT_DOMAIN) && SUBDOMAIN_SPACES.includes(name.toLowerCase());
 }
 
 export function spaceUrl(name: string, origin: string): string {

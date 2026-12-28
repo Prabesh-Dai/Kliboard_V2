@@ -12,8 +12,8 @@ export function HomeHero() {
         <SpaceEditor />
       </div>
 
-      <div className="animate-enter animate-enter-3 mt-28 w-full max-w-3xl pb-16">
-        <p className="mb-8 text-[10px] uppercase tracking-[0.25em] text-muted-foreground">
+      <div className="mt-28 w-full max-w-3xl pb-16">
+        <p className="animate-enter animate-enter-3 mb-8 text-[10px] uppercase tracking-[0.25em] text-muted-foreground">
           recently visited
         </p>
         <RecentSpacesGrid />
