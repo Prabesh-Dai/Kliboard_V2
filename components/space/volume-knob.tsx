@@ -137,8 +137,8 @@ export function VolumeKnob({ className = "" }: { className?: string }) {
             }
           />
         ))}
-        <circle r={24} className="fill-surface-bright" />
-        <circle r={19} className="fill-knob transition-colors group-hover/knob:brightness-110" />
+        <circle r={24} className="fill-knob dark:fill-surface-bright" />
+        <circle r={19} className="fill-secondary transition-colors group-hover/knob:brightness-105 dark:fill-knob dark:group-hover/knob:brightness-110" />
         <line
           {...line(MIN_ANGLE + audibleLevel * SWEEP, 13.5, 21)}
           strokeWidth={2.4}

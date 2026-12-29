@@ -13,7 +13,7 @@ import { formatClipTime, formatFileSize } from "@/lib/utils";
 
 const GROOVES = "repeating-radial-gradient(circle, #1b1e1e 0 2px, #0c0d0d 2px 5px)";
 const GRIP =
-  "repeating-conic-gradient(var(--surface-bright) 0deg 1.5deg, var(--surface-container) 1.75deg 3.1deg, var(--surface-bright) 3.3333deg)";
+  "repeating-conic-gradient(var(--grip) 0deg 1.5deg, var(--grip-gap) 1.75deg 3.1deg, var(--grip) 3.3333deg)";
 const SHEEN =
   "conic-gradient(from 20deg, transparent 0deg, rgba(227,230,230,0.13) 35deg, transparent 80deg, transparent 180deg, rgba(227,230,230,0.09) 215deg, transparent 260deg)";
 
@@ -22,8 +22,8 @@ const MAX_LABEL_CHARS = 12;
 const RECORDING_NAME = /^recording-(\d{8}-\d{6})$/;
 
 const deckButtonClass =
-  "pointer-events-auto absolute flex cursor-pointer items-center justify-center rounded-full shadow-[0_6px_14px_rgba(0,0,0,0.45)] transition-[scale,background-color] active:scale-95 player-short:static player-short:shrink-0";
-const greyButtonClass = "bg-surface-bright text-muted-foreground hover:bg-knob hover:text-foreground";
+  "pointer-events-auto absolute flex cursor-pointer items-center justify-center rounded-full shadow-[0_4px_12px_rgba(0,0,0,0.16)] dark:shadow-[0_6px_14px_rgba(0,0,0,0.45)] transition-[scale,background-color] active:scale-95 player-short:static player-short:shrink-0";
+const greyButtonClass = "bg-knob text-muted-foreground hover:bg-surface-container-low hover:text-foreground dark:bg-surface-bright dark:hover:bg-knob";
 const bigButtonClass = "size-[clamp(2.75rem,calc(var(--wheel)*0.185),4rem)]";
 
 function formatTitle(filename: string): string {
@@ -106,7 +106,7 @@ export function RecordPlayer({
   return (
     <div
       data-record
-      className="dark relative grid justify-items-center gap-3 rounded-xl bg-linear-to-b from-surface-container-high to-surface-container p-3.5 shadow-[0_40px_80px_rgba(0,0,0,0.55)] ring-1 ring-panel-edge [--wheel:min(28.25rem,calc(100vw-5.2rem),calc(100dvh-16rem))] w-[calc(var(--wheel)+3.125rem)] player-short:w-auto player-short:grid-cols-[var(--wheel)_16rem] player-short:grid-rows-[auto_1fr] player-short:[--wheel:calc(100dvh-10.5rem)]"
+      className="relative grid justify-items-center gap-3 rounded-xl bg-linear-to-b from-surface-container-high to-surface-container p-3.5 shadow-[0_32px_64px_rgba(0,0,0,0.18)] dark:shadow-[0_40px_80px_rgba(0,0,0,0.55)] ring-1 ring-panel-edge [--wheel:min(28.25rem,calc(100vw-5.2rem),calc(100dvh-16rem))] w-[calc(var(--wheel)+3.125rem)] player-short:w-auto player-short:grid-cols-[var(--wheel)_16rem] player-short:grid-rows-[auto_1fr] player-short:[--wheel:calc(100dvh-10.5rem)]"
     >
       <audio ref={audioRef} aria-label={clip.filename} {...audioProps} />
 
@@ -124,7 +124,7 @@ export function RecordPlayer({
         >
           {peaks ? (
             <>
-              <Waveform peaks={peaks} className="size-full fill-white/25" />
+              <Waveform peaks={peaks} className="size-full fill-foreground/25" />
               <div
                 ref={playedClipRef}
                 aria-hidden
@@ -135,7 +135,7 @@ export function RecordPlayer({
               </div>
             </>
           ) : (
-            <div className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full bg-white/15">
+            <div className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full bg-foreground/15">
               <div ref={fillRef} className="h-full w-0 bg-primary" />
             </div>
           )}
@@ -151,11 +151,11 @@ export function RecordPlayer({
 
       <div
         {...dragProps}
-        className="relative col-start-1 row-start-2 size-(--wheel) cursor-grab touch-none select-none rounded-full shadow-[0_12px_28px_rgba(0,0,0,0.5)] active:cursor-grabbing player-short:row-span-2 player-short:row-start-1"
+        className="relative col-start-1 row-start-2 size-(--wheel) cursor-grab touch-none select-none rounded-full shadow-[0_10px_24px_rgba(0,0,0,0.22)] [--grip:var(--knob)] [--grip-gap:color-mix(in_oklab,var(--foreground)_30%,var(--knob))] dark:shadow-[0_12px_28px_rgba(0,0,0,0.5)] dark:[--grip:var(--surface-bright)] dark:[--grip-gap:var(--surface-container)] active:cursor-grabbing player-short:row-span-2 player-short:row-start-1"
       >
-        <div ref={discRef} className="absolute inset-0 rounded-full bg-surface-bright will-change-transform">
+        <div ref={discRef} className="absolute inset-0 rounded-full bg-(--grip) will-change-transform">
           <div className="absolute inset-[0.8%] rounded-full" style={{ background: GRIP }} />
-          <div className="absolute inset-[2.7%] rounded-full bg-surface-bright" />
+          <div className="absolute inset-[2.7%] rounded-full bg-(--grip)" />
           <div className="@container absolute inset-[3.54%] rounded-full" style={{ background: GROOVES }}>
             <div className="absolute inset-[32%] cursor-pointer rounded-full bg-primary text-primary-foreground transition-transform active:scale-95">
               <span

@@ -6,12 +6,12 @@ import { ChevronLeft, ChevronRight, Download, ExternalLink, Loader2, X } from "l
 import { Dialog, DialogOverlay, DialogPortal } from "@/components/ui/dialog";
 
 const controlClass =
-  "flex size-9 cursor-pointer items-center justify-center rounded-full bg-black/50 text-white/90 transition-colors hover:bg-black/70 hover:text-white active:bg-white/15 disabled:pointer-events-none disabled:opacity-40";
+  "flex size-9 cursor-pointer items-center justify-center rounded-full bg-surface-container-high text-foreground/80 transition-colors hover:bg-secondary hover:text-foreground active:bg-foreground/15 dark:bg-black/50 dark:text-white/90 dark:hover:bg-black/70 dark:hover:text-white dark:active:bg-white/15 disabled:pointer-events-none disabled:opacity-40";
 
 const arrowClass = `${controlClass} absolute top-1/2 -translate-y-1/2 player-stack:top-auto player-stack:bottom-[calc(max(1rem,env(safe-area-inset-bottom))-0.25rem)] player-stack:size-11 player-stack:translate-y-0`;
 
 const pillClass =
-  "flex h-9 cursor-pointer items-center gap-2 rounded-full bg-black/50 px-4 text-xs text-white/90 transition-colors hover:bg-black/70 hover:text-white active:bg-white/15 disabled:pointer-events-none disabled:opacity-60";
+  "relative flex h-9 cursor-pointer items-center gap-2 rounded-full px-4 text-xs bg-surface-container-high text-foreground/80 transition-colors hover:bg-secondary hover:text-foreground active:bg-foreground/15 dark:bg-black/50 dark:text-white/90 dark:hover:bg-black/70 dark:hover:text-white dark:active:bg-white/15 disabled:pointer-events-none disabled:opacity-60";
 
 const SWIPE_PX = 10;
 
@@ -82,7 +82,7 @@ export function LightboxShell({
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogPortal>
-        <DialogOverlay className="bg-black/92 duration-150 supports-backdrop-filter:backdrop-blur-none" />
+        <DialogOverlay className="bg-background/97 dark:bg-black/92 duration-150 supports-backdrop-filter:backdrop-blur-none" />
         <DialogPrimitive.Popup
           ref={popupRef}
           onKeyDown={handleKeyDown}
@@ -92,11 +92,11 @@ export function LightboxShell({
           {item && (
             <>
               <div className="flex items-center gap-3 px-4 pt-4">
-                <DialogPrimitive.Title className="min-w-0 flex-1 truncate font-heading text-sm text-white/80">
+                <DialogPrimitive.Title className="min-w-0 flex-1 truncate font-heading text-sm text-foreground/80 dark:text-white/80">
                   {item.filename}
                 </DialogPrimitive.Title>
                 {hasMany && (
-                  <p className="shrink-0 font-mono text-xs text-white/50">
+                  <p className="shrink-0 font-mono text-xs text-muted-foreground dark:text-white/50">
                     {index + 1} / {count}
                   </p>
                 )}

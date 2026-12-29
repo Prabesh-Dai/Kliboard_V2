@@ -84,7 +84,7 @@ export function TiltSurface({
       onPointerLeave={(e) => {
         if (!draggingRef.current && e.pointerType === "mouse") reset();
       }}
-      className={`relative touch-none select-none overflow-hidden shadow-[0px_40px_80px_rgba(0,0,0,0.55)] ring-1 ring-white/10 ${reduceMotion ? "" : "cursor-grab active:cursor-grabbing"} ${className}`}
+      className={`relative touch-none select-none overflow-hidden shadow-[0px_32px_64px_rgba(0,0,0,0.18)] ring-1 ring-panel-edge dark:shadow-[0px_40px_80px_rgba(0,0,0,0.55)] dark:ring-white/10 ${reduceMotion ? "" : "cursor-grab active:cursor-grabbing"} ${className}`}
     >
       {children}
       {!reduceMotion && (
